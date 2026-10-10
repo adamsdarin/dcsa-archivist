@@ -36,7 +36,7 @@ from .common import iter_jsonl, read_json, sha256_file, utc_now, write_json, wri
 from .doha import MANIFEST as DOHA_MANIFEST, TAXONOMY, validate_taxonomy
 from .doha_era import classify
 
-REVIEWER = "doha-intake-plan rule-based review v9"
+REVIEWER = "doha-intake-plan rule-based review v10"
 PROVENANCE_BASIS = "acquisition_bytes_identical"
 DOCUMENTS = "ROBOT_READABLE_DIRECTORY/MANIFESTS/documents.jsonl"
 HUMAN_ROOT = "HUMAN_READABLE_DIRECTORY/PERSONNEL_VETTING/DOHA_DECISIONS"
@@ -169,7 +169,7 @@ APPEAL_BOARD_DIRECTED = re.compile(
 # REMANDED".
 APPEAL_BARE = re.compile(r"\b(?:the\s+)?(?:Administrative\s+)?(?:Judge'?s\s+)?(?:decision|judgment)"
                          r"(?:\s+below|\s+of\s+the\s+(?:Administrative\s+)?Judge"
-                         rf"|\s+in\s+(?:D?ISCR|ADP|CAC)\s+Case\s+No\.?\s*\d{{2}}\s*[{DASHES}]{{1,2}}\s*\d{{4,6}})?\s+is\s+"
+                         rf"|\s+in\s+(?:D?ISCR|ADP|CAC)\s+Case(?:\s+No\.?)?\s*\d{{2}}\s*[{DASHES}]{{1,2}}\s*\d{{4,6}})?\s+is\s+"
                          r"(affirmed|reversed|remanded)\b|\bthe\s+case\s+is\s+(remanded)\b", re.I)
 # "the Board affirms the Administrative Judge's decision" (1990s orders).
 APPEAL_BOARD_VERB = re.compile(r"\bthe\s+Board\s+(affirms|reverses|remands)\b", re.I)
@@ -269,16 +269,23 @@ OPPOSITE = {"approved": "denied", "denied": "approved"}
 REVIEWED_OUTCOME = {"adverse": "denied", "favorable": "approved"}
 
 
-def appeal_ruling(text: str) -> dict[str, Any]:
-    """What an Appeal Board decision did and to what, read from its text.
+# The Board's Order (or, in older decisions, its Conclusion) is the disposition; DOHA's DIGEST
+# line is a summary that sometimes contradicts it (06-15770.a1, 12-01038.a1, 14-04825.a1: the
+# digest says affirmed, the Order remands or reverses). Review v10 reads the Order first.
+ORDER_HEADING = re.compile(r"^\s*(?:Order|ORDER|Conclusions?|CONCLUSIONS?)\s*$", re.M)
+# Who appealed is stated at the opening ("Applicant appealed"); citations of other cases later in
+# the decision ("Department Counsel's appeal arguments" in ISCR Case No. 99-0435) are not about this one.
+OPENING_CHARS = 5000
 
-    Returns disposition (affirmed/reversed/remanded), reviewed_outcome (what the
-    decision under review had decided: approved/denied, or None when the text does
-    not say), appealed_by, outcome (where the clearance ends up; remanded when sent
-    back), evidence, and problem when the text does not settle it. Every candidate
-    reading is collected; disagreement is a problem, not a choice.
-    """
-    flat = _flat(text)
+
+def without_page_lines(text: str) -> str:
+    """The text without the lines a PDF print of DOHA's HTML adds (file URL, case key), which can
+    fall mid-sentence: "consistent with the national interest to / file:///... / 01-05605.h1 / grant"."""
+    return "\n".join(line for line in text.splitlines() if "file:///" not in line and not BARE_KEY.fullmatch(line))
+
+
+def _stated_readings(flat: str) -> dict[tuple[str, str | None], str]:
+    """(disposition, kind of decision reviewed) pairs the words state outright, e.g. "Adverse decision affirmed"."""
     readings: dict[tuple[str, str | None], str] = {}
     for match in APPEAL_EXPLICIT.finditer(flat):
         kind = match.group(1).lower()
@@ -289,15 +296,33 @@ def appeal_ruling(text: str) -> dict[str, Any]:
     for match in APPEAL_BOARD_DIRECTED.finditer(flat):
         kind = match.group(2).lower()
         readings.setdefault((BOARD_VERB[match.group(1).lower()], "adverse" if kind == "unfavorable" else kind), match.group(0))
+    return readings
+
+
+def _order_readings(flat: str, signals: str,
+                    stated_elsewhere: dict[tuple[str, str | None], str] | None = None) -> dict[tuple[str, str | None], str]:
+    """Every (disposition, kind of decision reviewed) the region states; ``signals`` names the appellant.
+
+    A bare verb ("The Decision is REVERSED.") takes its kind first from what the rest of the text
+    states outright about the same disposition (``stated_elsewhere``), then from who appealed: a
+    decision can misstate the appellant ("granted Applicant's request ... Applicant appealed",
+    11-12623.a1) while saying plainly that the Judge's favorable decision was reversed.
+    """
+    readings = _stated_readings(flat)
     if not readings:
         bare = {(match.group(1) or match.group(2)).lower(): match.group(0) for match in APPEAL_BARE.finditer(flat)}
         for match in APPEAL_BOARD_VERB.finditer(flat):
             bare.setdefault(BOARD_VERB[match.group(1).lower()], match.group(0))
         if len(bare) == 1:
             (verb, said), = bare.items()
+            agreeing = {kind: evidence for (other, kind), evidence in (stated_elsewhere or {}).items() if other == verb and kind}
+            if len(agreeing) == 1:
+                (kind, evidence), = agreeing.items()
+                readings[(verb, kind)] = f"'{said}'; the decision reviewed was {kind} ('{evidence[:60]}')"
+                return readings
             stated = {"adverse" if m.group(1).lower() == "unfavorable" else m.group(1).lower()
-                      for m in APPEAL_FROM.finditer(flat)}
-            applicant, government = bool(APPELLANT_APPLICANT.search(flat)), bool(APPELLANT_GOVERNMENT.search(flat))
+                      for m in APPEAL_FROM.finditer(signals)}
+            applicant, government = bool(APPELLANT_APPLICANT.search(signals)), bool(APPELLANT_GOVERNMENT.search(signals))
             if len(stated) == 1:
                 kind = stated.pop()
                 readings[(verb, kind)] = f"'{said}' on an appeal from a {kind} decision"
@@ -306,6 +331,34 @@ def appeal_ruling(text: str) -> dict[str, Any]:
                 readings[(verb, kind)] = f"'{said}' on an appeal by {'Applicant' if applicant else 'Department Counsel'}"
             elif verb == "remanded":
                 readings[(verb, None)] = said
+    return readings
+
+
+def appeal_ruling(text: str) -> dict[str, Any]:
+    """What an Appeal Board decision did and to what, read from its text.
+
+    Returns disposition (affirmed/reversed/remanded), reviewed_outcome (what the
+    decision under review had decided: approved/denied, or None when the text does
+    not say), appealed_by, outcome (where the clearance ends up; remanded when sent
+    back), evidence, and problem when the text does not settle it. Every candidate
+    reading is collected; disagreement is a problem, not a choice.
+
+    The Order is read first, with the appellant taken from the opening and the Order
+    (review v10); the whole text, digest included, is read only when the Order alone
+    settles nothing.
+    """
+    text = without_page_lines(text)
+    flat = _flat(text)
+    headings = list(ORDER_HEADING.finditer(text))
+    readings: dict[tuple[str, str | None], str] = {}
+    signals = flat
+    if headings:
+        order = _flat(text[headings[-1].start():]).split("Signed:", 1)[0]
+        signals = _flat(text[:OPENING_CHARS]) + " " + order
+        readings = _order_readings(order, signals, _stated_readings(flat))
+    if not readings:
+        signals = flat
+        readings = _order_readings(flat, flat)
     dispositions = {verb for verb, _ in readings}
     kinds = {kind for _, kind in readings if kind}
     if not readings:
@@ -315,7 +368,7 @@ def appeal_ruling(text: str) -> dict[str, Any]:
                                                                          for (v, k), e in sorted(readings.items(), key=str))}
     disposition, kind = dispositions.pop(), (kinds.pop() if kinds else None)
     reviewed = REVIEWED_OUTCOME.get(kind) if kind else None
-    applicant, government = bool(APPELLANT_APPLICANT.search(flat)), bool(APPELLANT_GOVERNMENT.search(flat))
+    applicant, government = bool(APPELLANT_APPLICANT.search(signals)), bool(APPELLANT_GOVERNMENT.search(signals))
     appealed_by = ("Applicant" if applicant else "Department Counsel") if applicant != government else \
         {"adverse": "Applicant", "favorable": "Department Counsel"}.get(kind or "")
     effect = "remanded" if disposition == "remanded" else (reviewed if disposition == "affirmed" else OPPOSITE.get(reviewed or ""))
@@ -364,7 +417,9 @@ def _findings_outcome(text: str) -> str | None:
     start = headings[-1].end()
     conclusion = CONCLUSION_HEADING.search(text, start)
     section = text[start:conclusion.start() if conclusion else start + 6000]
-    section = re.sub(r"\bfor\s+or\s+against\s+(?:the\s+)?applicant\b", " ", section, flags=re.I)  # the section's own preamble
+    # The section's own preamble, "Formal findings for or against Applicant", sometimes typed
+    # "for against Applicant" (review v10).
+    section = re.sub(r"\bfor\s+(?:or\s+)?against\s+(?:the\s+)?applicant\b", " ", section, flags=re.I)
     directions = {m.group(1).lower() for m in FINDING_DIRECTION.finditer(section)}
     if not directions:
         return None
@@ -402,7 +457,7 @@ def outcome(text: str, level: str) -> tuple[str | None, str]:
     if level.startswith("a"):
         ruling = appeal_ruling(text)
         return (ruling["outcome"], ruling["evidence"]) if "outcome" in ruling else (None, ruling["problem"])
-    return hearing_outcome(text)
+    return hearing_outcome(without_page_lines(text))
 
 
 # The published names of each guideline across the 1997, 2006 and 2017 Adjudicative
