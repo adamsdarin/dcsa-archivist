@@ -14,7 +14,39 @@ from .wiki import build_edges
 
 ENRICHED = "ROBOT_READABLE_DIRECTORY/MANIFESTS/DOCUMENTS_ENRICHED.jsonl"
 CHUNKS = "ROBOT_READABLE_DIRECTORY/CHUNKS/GENERAL_CITATION_SAFE_CHUNKS.jsonl"
-CONSUMERS = ("dcsa-compare", "fso-guidance-watch")
+CONSUMERS = ("dcsa-compare", "fso-guidance-watch", "fsotools-policy-watch")
+# A consumer listed here is offered only the releases that add, change or remove a
+# document in these collections (fsotools-website docs/policy-watch/REQUIREMENTS.md
+# R15): the public Policy Watch page has nothing to say about a DOHA batch. Added
+# 2026-11-18 with the consumer itself.
+CONSUMER_COLLECTIONS = {
+    "fsotools-policy-watch": frozenset({
+        "dodi", "icd", "sead", "cfr", "executive_orders", "isl_current", "nisp_cybersecurity", "trusted_workforce_2_0",
+        "federal_register", "isoo", "isoo_nisppac", "oversight_reports", "opm_memos", "personnel_vetting_guidance", "ncsc_resources",
+    }),
+}
+
+
+def event_consumers(event: dict) -> tuple[str, ...]:
+    """The consumers an event was created for. An event written before a consumer
+    existed never becomes pending for it: that consumer was not there to receive it."""
+    return tuple(event.get("consumers") or CONSUMERS)
+
+
+def same_event(stored: dict, event: dict) -> bool:
+    """An event keeps the consumers it was created for. A consumer added since
+    (fsotools-policy-watch, 2026-11-18) is not a conflict, but the stored event is not
+    rewritten for it either: it was not there when the release was published."""
+    return {**stored, "consumers": None} == {**event, "consumers": None} and set(stored.get("consumers") or []) <= set(CONSUMERS)
+
+
+def relevant_to(consumer: str, changes: dict) -> bool:
+    """False when a consumer with a collection filter has nothing in this release."""
+    collections = CONSUMER_COLLECTIONS.get(consumer)
+    if collections is None:
+        return True
+    return any((side or {}).get("collection_id") in collections
+               for change in changes.get("changes", []) for side in (change.get("before"), change.get("after")))
 # A consumer that reviewed the whole source but could not close every citation because
 # the library does not hold a cited document says so with this status and the list.
 GAPS_STATUS = "completed_with_gaps"
@@ -125,8 +157,10 @@ def reconcile_event(project: Path, config: dict, root: Path, release: Path) -> d
              "changes_path": str((release / "reports/RELEASE_CHANGES.json").resolve()),
              "consumers": list(CONSUMERS), "actionable": bool(changes["changes"])}
     if target.is_file():
-        if read_json(target) != event:
+        stored = read_json(target)
+        if not same_event(stored, event):
             raise ValueError("conflicting event for an existing release ID")
+        event = stored
     else:
         write_json(target, event)
     return {"event": str(target), "actionable": event["actionable"]}
@@ -139,7 +173,7 @@ def pending_events(project: Path, config: dict, root: Path, consumer: str) -> li
     result = []
     for path in sorted(event_directory(project, config, root).glob("*/event.json")):
         event = read_json(path)
-        if not event["actionable"]:
+        if not event["actionable"] or consumer not in event_consumers(event):
             continue
         source = Path(event["changes_path"])
         if sha256_file(source) != event["changes_sha256"]:
@@ -148,6 +182,8 @@ def pending_events(project: Path, config: dict, root: Path, consumer: str) -> li
         if verified_receipt(receipt_path, event, consumer):
             continue
         changes = read_json(source)
+        if not relevant_to(consumer, changes):
+            continue
         result.append({"event": event, "changes": changes,
                        "receipt_issue": "missing_or_unverifiable_receipt" if receipt_path.exists() else "not_acknowledged"})
     return sorted(result, key=lambda packet: packet["changes"].get("created_utc", ""))
@@ -285,6 +321,11 @@ def acknowledgment_states(project: Path, config: dict, root: Path) -> list[dict]
             receipt_path = path.parent / f"{consumer}.receipt.json"
             if not event["actionable"]:
                 state = {"state": "no_action_required"}
+            elif consumer not in event_consumers(event):
+                state = {"state": "not_a_consumer_of_this_event"}
+            elif consumer in CONSUMER_COLLECTIONS and not verified_receipt(receipt_path, event, consumer) \
+                    and not relevant_to(consumer, read_json(Path(event["changes_path"]))):
+                state = {"state": "no_change_in_watched_collections"}
             elif not verified_receipt(receipt_path, event, consumer):
                 state = {"state": "pending"}
             else:
