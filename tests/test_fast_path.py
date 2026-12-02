@@ -460,7 +460,8 @@ class DohaComputedOnceTests(unittest.TestCase):
 
 class OneCommandTests(gaps.Base):
     STEPS = ["audit --deep", "build-candidate --deep", "validate", "evaluate", "change set against the plan",
-             "publish --dry-run", "publish", "doctor", "events --consumer dcsa-compare", "events --consumer fso-guidance-watch"]
+             "publish --dry-run", "publish", "doctor", "events --consumer dcsa-compare", "events --consumer fso-guidance-watch",
+             "events --consumer fsotools-policy-watch"]
 
     def one_command(self, *arguments: str) -> tuple[int, dict]:
         # the fixture's project folder stands in for the repository (its decisions and golden queries)

@@ -64,6 +64,19 @@ def parser() -> argparse.ArgumentParser:
                      help="Librarian confirm-period marker (<librarian state>/watch/<job>/<YYYY-MM>.json) or its receipt")
     voi.add_argument("--reviewed-by", help="Name recorded as the reviewer; default names this command")
     voi.add_argument("--pdftotext", help="Path to pdftotext for the parity check if it is not on PATH")
+    policy = commands.add_parser("policy-intake-plan",
+                                 help="Build the reviewed intake plan for a Policy Watch document (DoD issuance, ODNI policy, Federal "
+                                      "Register document, report or memo) from a Librarian quarantine package; writes only --out")
+    policy.add_argument("--library-root")
+    policy.add_argument("--package", type=Path, required=True, help="The Librarian's <source file>.intake.json, beside its source")
+    policy.add_argument("--out", type=Path, required=True, help="New (or empty) folder for the plan, robot text and reports")
+    policy.add_argument("--reviewed-by", help="Name recorded as the reviewer; default names this command")
+    policy.add_argument("--pdftotext", help="Path to pdftotext for the parity check if it is not on PATH")
+    supersede = commands.add_parser("apply-supersession",
+                                    help="Add a plan's supersession-proposals.json to the metadata decisions file once the new "
+                                         "edition is published; a release with no plan then applies them")
+    supersede.add_argument("--library-root")
+    supersede.add_argument("--proposals", type=Path, required=True)
     batches = commands.add_parser("doha-plan-batches", help="Split a DOHA intake plan into batches; a case stays in one batch")
     batches.add_argument("--plan", type=Path, required=True)
     batches.add_argument("--size", type=int, default=5500, help="Decisions per batch (a case is never split)")
@@ -198,6 +211,17 @@ def main() -> int:
             summary = build_voi_plan(library_root, args.package, args.out, pdftotext_pages(args.pdftotext),
                                      confirm_period=args.confirm_period, reviewed_by=args.reviewed_by)
             print(json.dumps(summary, indent=2))
+            return 0
+        if args.command == "policy-intake-plan":
+            from .policy_intake import build_policy_plan
+            from .voi_intake import pdftotext_pages
+            summary = build_policy_plan(library_root, args.package, args.out, pdftotext_pages(args.pdftotext), reviewed_by=args.reviewed_by)
+            print(json.dumps(summary, indent=2))
+            return 0
+        if args.command == "apply-supersession":
+            from .policy_intake import apply_supersession
+            path = PROJECT_ROOT / config.get("metadata_decisions_file", "decisions/metadata_decisions.json")
+            print(json.dumps(apply_supersession(path, args.proposals.resolve(), library_root), indent=2))
             return 0
         if args.command in ("doha-plan-batches", "doha-accuracy-sample", "doha-accuracy-score",
                             "doha-recheck", "doha-append-provenance"):

@@ -163,6 +163,58 @@ files, `CATALOG/COLLECTIONS.json` (regenerated from the manifest by every build)
 and three directive-split `manifest.json` files (each carries a build timestamp,
 so they differ on every build; their section hashes are validated).
 
+## Policy Watch intake (no hand-written JSON)
+
+Added 2026-11-18 for fsotools.ai/watch/ (fsotools-website `docs/policy-watch/REQUIREMENTS.md`,
+procedure `agents/policy-watch.md`). The Librarian's Policy Watch sources quarantine DoD
+issuances, ODNI and SecEA policy, ISLs, DCSA guidance, ISOO notices, NISPPAC material,
+Federal Register documents, Trusted Workforce publications, OPM memos and GAO and DoD IG
+reports. Each package carries `source_id` and, for structured listings, `listing_row`.
+
+```powershell
+python custodian.py --config "<config.json>" policy-intake-plan --library-root "<library>" --package "<quarantine run>\<source id>\<file>.intake.json" --out "<state_directory>\incoming\policy-<id>"
+python custodian.py --config "<config.json>" release --library-root "<library>" --release-id <id> --intake-plan "<out>\plan.json" --events-output "<folder>"
+```
+
+- **Filing.** The Librarian source decides collection, domain, tier and folder
+  (`src/dcsa_custodian/policy_intake.py` TAXONOMY): DoD issuances go to `dodi` beside the
+  held ones (`DODI 5200.02 <subject> <date>`), ICDs to `icd`, SEADs to `sead`; new
+  collections are `federal_register`, `oversight_reports`, `opm_memos`, `isoo`,
+  `isoo_nisppac`, `personnel_vetting_guidance` and `ncsc_resources`. An unknown source
+  stops the command.
+- **Identity.** Read from the document, checked against the listing: a DoD issuance's
+  number, type, volume, change number and date must all be stated on pages 1-2; a Federal
+  Register document must state its document number and carry its publication date on page
+  1; a GAO or IG report must state the report number its file name carries; anything else
+  must state the identifiers its title names, or most of the title's words. Any mismatch
+  stops the command and no plan is written.
+- **What it refuses.** A web-page memo (not a PDF), pages without embedded text, a title
+  too short to check, bytes the library already holds. Those need a reviewer's plan in the
+  format at the top of this document.
+- **Authority** (`authority.py`). GAO and IG reports, NISPPAC material and Federal Register
+  copies are `training_or_context`, not independently binding; OPM memos are context
+  marked `federal_agency_direction_not_contractor_binding`; ISOO notices, DCSA vetting
+  guidance and NCSC guides are official operational guidance. None can be cited as a
+  contractor obligation. A Federal Register final rule is tier 3 until the CFR is updated;
+  the CFR record stays the controlling text.
+- **Supersession.** When a new DoD edition replaces a held one, the plan folder also holds
+  `supersession-proposals.json`: superseded decisions with the official listing as
+  evidence. They are not part of the intake release (its change-set gate would rightly
+  refuse a change the plan does not add). After the intake release is published:
+
+```powershell
+python custodian.py --config "<config.json>" apply-supersession --library-root "<library>" --proposals "<out>\supersession-proposals.json"
+python custodian.py --config "<config.json>" release --library-root "<library>" --release-id <id>-supersession --events-output "<folder>"
+```
+
+  `apply-supersession` refuses until the new edition is published, refuses a record that
+  already has a decision, and keeps the decisions file's format. Commit the decisions file
+  with the release.
+- **Third consumer.** `fsotools-policy-watch` receives only events created after it was
+  added (2026-11-18) and only releases that touch a watched collection
+  (`events.py` CONSUMER_COLLECTIONS); older events keep their two consumers and are never
+  rewritten. Its receipt follows the same rules as the others.
+
 ## Configuration keys
 
 `library_root`, `state_directory` (releases, rollback, events, reports, incoming

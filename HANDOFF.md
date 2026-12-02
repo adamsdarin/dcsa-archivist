@@ -1,6 +1,6 @@
 # HANDOFF — dcsa-archivist
 
-Last updated: 2026-11-15 by Claude
+Last updated: 2026-11-18 by Claude (Policy Watch intake on branch feature/policy-watch, not merged)
 
 ## Current State
 
@@ -64,6 +64,7 @@ up (tests/_workspace.py), so they run from worktrees too.
 None open.
 
 ## Log
+2026-11-18 Claude - Policy Watch intake, at the owner's request (fsotools-website docs/policy-watch/REQUIREMENTS.md: every watched document goes Librarian, then Archivist, then the site, independent of the other workflows). Branch `feature/policy-watch`, built on `fix/voi-naming-rule` because the one-command release lives there. Added `policy-intake-plan` (policy_intake.py: filing by Librarian source, identity read from the document and checked against the listing, VOI's pinned extractor and parity check), `apply-supersession` (superseded decisions applied by a later plain release, so the intake's change-set gate is untouched), the `fsotools-policy-watch` consumer (only new events, only watched collections; old events keep their consumer list, which the event check now tolerates instead of raising a conflict), and roles for the new collections (reports, memos, NISPPAC, Federal Register copies are context). Docs: INTAKE-AND-EVENTS.md "Policy Watch intake". 244 tests pass. Nothing published; library and .custodian untouched. Not merged.
 2026-11-30 Claude - Scheduled monthly VOI run. Published `voi-20261130-v1` with the one-command `release --intake-plan` (289.5 s, every step exit 0, doctor healthy): adds `dcsa-voi-2026-11-voi`, "Voice of Industry - November 2026 Newsletter", from Librarian package `quarantine/20261130T211441Z` (source SHA-256 7b1dca3d…, robot 91b719da…); plan and event packets in `.custodian/incoming/voi-2026-11-20261130T211441Z`. It is now the current approved release. Both consumers' receipts for this event were recorded `acknowledged_with_gaps` (one unheld document: the 2017 Notice to Contractors on inadvertent exposure to classified information in the public domain; acquisition requests written). The eight older events stay pending. Run on branch `fix/voi-naming-rule`; no code changed.
 2026-11-14 Claude - Owner asked why three VOIs were off the naming convention and to fix it. Cause: August 2026 kept a one-off script's name through the September cleanup, and the next two reviews copied it as "the convention"; nothing checked a VOI name. Added an enforced collection pattern (src/dcsa_custodian/naming.py) and staged renames (--rename-plan), because publication could add a file but not move one and the contract forbids renaming production directly. Published voi-rename-20261114 from .custodian/incoming/voi-rename-20261114/plan.json; old files are in rollback 20261114T233039617695Z. The August metadata decision's robot path was updated in the same change. 177 tests pass. Committed on fix/voi-naming-rule (not pushed); the three pre-existing edits (two DOHA docs, one release.py line: autonomous-publication wording) went in as their own commit. Not done: a stray 261030_VOI_Newsletter.pdf in the library root, and dcsa-librarian/scripts/intake_voi.py still hardcodes the old August name (historical helper).
 
