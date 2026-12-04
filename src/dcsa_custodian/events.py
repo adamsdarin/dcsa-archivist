@@ -23,6 +23,7 @@ CONSUMER_COLLECTIONS = {
     "fsotools-policy-watch": frozenset({
         "dodi", "icd", "sead", "cfr", "executive_orders", "isl_current", "nisp_cybersecurity", "trusted_workforce_2_0",
         "federal_register", "isoo", "isoo_nisppac", "oversight_reports", "opm_memos", "personnel_vetting_guidance", "ncsc_resources",
+        "cmmc",  # the DoD CIO CMMC watch, owner 2026-12-04
     }),
 }
 

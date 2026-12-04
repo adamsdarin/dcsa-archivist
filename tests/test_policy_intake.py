@@ -132,6 +132,18 @@ class PolicyIntakeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too short"):
             self.plan(short, [["Fact sheet"]], "f")
 
+    def test_a_cmmc_document_is_filed_with_the_cmmc_rule_and_reaches_policy_watch(self) -> None:
+        pages = [["Department of War", "Chief Information Officer", "CMMC Assessment Guide", "Level 2", "Version 2.13 | September 2024"],
+                 ["Introduction", "This guide supports the conduct of CMMC Level 2 assessments by certified assessors."]]
+        package = self.package(pages, "dodcio-cmmc", "https://dodcio.defense.gov/Portals/0/Documents/CMMC/AssessmentGuideL2v2.pdf",
+                               None, "AssessmentGuideL2v2.pdf", publisher_claim="CMMC Level 2 Assessment Guide")
+        self.plan(package, pages, "cmmc")
+        record = read_json(self.base / "cmmc/plan.json")["items"][0]["record"]
+        self.assertEqual((record["collection_id"], record["domain"], record["authority_tier"]), ("cmmc", "information_and_cybersecurity", 4))
+        self.assertTrue(record["human_source_path"].startswith("HUMAN_READABLE_DIRECTORY/INFORMATION_AND_CYBERSECURITY/CMMC/"))
+        added = {"changes": [{"document_id": record["document_id"], "kind": "added", "before": None, "after": {"collection_id": "cmmc"}}]}
+        self.assertTrue(relevant_to("fsotools-policy-watch", added))
+
     def test_a_supersession_is_applied_only_after_the_new_edition_is_published(self) -> None:
         package = self.package(PSP_PAGES, "dod-issuances-dodi", PSP_LISTING["url"], PSP_LISTING, "520002p.pdf")
         summary = self.plan(package, PSP_PAGES)

@@ -59,6 +59,10 @@ TAXONOMY: dict[str, dict[str, Any]] = {
                         "folder": "PERSONNEL_VETTING/TRUSTED_WORKFORCE_2.0"},
     "opm-chcoc-memos": {"kind": "policy_document", "collection_id": "opm_memos", "domain": "personnel_vetting", "authority_tier": 6,
                         "folder": "PERSONNEL_VETTING/OPM_MEMOS"},
+    # DoD CIO CMMC program pages (Policy Watch CMMC watch, owner 2026-12-04): memos, guides, FAQs,
+    # filed with the CMMC rule already in the library. Program guidance, not the rule: tier 4.
+    "dodcio-cmmc": {"kind": "policy_document", "collection_id": "cmmc", "domain": "information_and_cybersecurity", "authority_tier": 4,
+                    "folder": "INFORMATION_AND_CYBERSECURITY/CMMC"},
     "federal-register-api": {"kind": "federal_register", "collection_id": "federal_register", "domain": "authorities", "authority_tier": 6,
                              "folder": "AUTHORITIES/FEDERAL_REGISTER"},
     "gao-reports": {"kind": "oversight_report", "collection_id": "oversight_reports", "domain": "oversight", "authority_tier": 7,
