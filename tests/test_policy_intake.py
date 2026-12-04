@@ -14,7 +14,7 @@ from dcsa_custodian.authority import classify_authority
 from dcsa_custodian.common import read_json, sha256_file, write_json
 from dcsa_custodian.events import CONSUMERS, event_consumers, relevant_to, same_event
 from dcsa_custodian.intake import stage_intake
-from dcsa_custodian.policy_intake import apply_supersession, build_policy_plan
+from dcsa_custodian.policy_intake import TAXONOMY, apply_supersession, build_policy_plan
 import test_custodian
 from test_voi_intake import make_pdf
 
@@ -144,6 +144,39 @@ class PolicyIntakeTests(unittest.TestCase):
         added = {"changes": [{"document_id": record["document_id"], "kind": "added", "before": None, "after": {"collection_id": "cmmc"}}]}
         self.assertTrue(relevant_to("fsotools-policy-watch", added))
 
+    # Policy Watch R39 (owner, 2026-12-04): contractor cybersecurity, CUI, acquisition and insider threat sources
+    def test_a_cybersecurity_issuance_from_its_own_source_is_filed_with_the_other_issuances(self) -> None:
+        listing = {"number": "DoDI 8510.01", "subject": "Risk Management Framework for DoD Systems", "issued": "2022-07-19",
+                   "change": None, "change_date": None, "url": "https://www.esd.whs.mil/Portals/54/x/851001p.pdf?ver=A"}
+        pages = [["Department of Defense", "INSTRUCTION", "NUMBER 8510.01", "RISK MANAGEMENT FRAMEWORK FOR DOD SYSTEMS",
+                  "Effective: July 19, 2022"], ["TABLE OF CONTENTS"]]
+        self.plan(self.package(pages, "dod-issuances-dodi-cyber", listing["url"], listing, "851001p.pdf"), pages, "rmf")
+        record = read_json(self.base / "rmf/plan.json")["items"][0]["record"]
+        self.assertEqual((record["collection_id"], record["authority_tier"]), ("dodi", 2))
+        self.assertTrue(record["human_source_path"].startswith("HUMAN_READABLE_DIRECTORY/AUTHORITIES/DODI/DODI 8510.01"))
+
+    def test_an_executive_order_from_the_federal_register_is_filed_with_the_orders(self) -> None:
+        listing = {"document_number": "2026-24001", "title": "Strengthening the Cybersecurity of the Defense Industrial Base",
+                   "type": "Presidential Document", "publication_date": "2026-12-01", "agencies": ["Executive Office of the President"],
+                   "query": "Executive orders: cybersecurity", "url": "https://www.govinfo.gov/content/pkg/FR-2026-12-01/pdf/2026-24001.pdf"}
+        pages = [["Federal Register / Vol. 91, No. 230 / Tuesday, December 1, 2026 / Presidential Documents", "Executive Order 14999"],
+                 ["[FR Doc. 2026-24001 Filed 11-27-26; 8:45 am]"]]
+        summary = self.plan(self.package(pages, "federal-register-executive-orders", listing["url"], listing, "2026-24001.pdf"), pages, "eo")
+        record = read_json(self.base / "eo/plan.json")["items"][0]["record"]
+        self.assertEqual((record["collection_id"], record["authority_tier"]), ("executive_orders", 2))
+        self.assertTrue(record["human_source_path"].startswith("HUMAN_READABLE_DIRECTORY/AUTHORITIES/EXECUTIVE_ORDERS/FR 2026-24001"))
+        self.assertIsNone(summary["supersession_proposals"])
+        self.assertEqual(classify_authority(record, {})[1], "government_direction_not_automatically_contractor_binding")
+
+    def test_every_filing_rule_reaches_policy_watch_with_a_known_authority_role(self) -> None:
+        for source, rule in TAXONOMY.items():
+            change = {"changes": [{"document_id": "d", "kind": "added", "before": None, "after": {"collection_id": rule["collection_id"]}}]}
+            self.assertTrue(relevant_to("fsotools-policy-watch", change), source)
+            role, _ = classify_authority({"collection_id": rule["collection_id"], "current_status": "current_or_verify"}, {})
+            self.assertNotEqual(role, "unclassified_role", source)
+            self.assertIn(rule["authority_tier"], (1, 2, 3, 4, 6, 7), source)
+        self.assertEqual(TAXONOMY["dpc-cyber-safeguarding"]["collection_id"], "dfars_guidance", "FAQs about a clause are not the clause")
+
     def test_a_supersession_is_applied_only_after_the_new_edition_is_published(self) -> None:
         package = self.package(PSP_PAGES, "dod-issuances-dodi", PSP_LISTING["url"], PSP_LISTING, "520002p.pdf")
         summary = self.plan(package, PSP_PAGES)
@@ -182,7 +215,7 @@ class PolicyWatchConsumerTests(unittest.TestCase):
         self.assertTrue(relevant_to("fso-guidance-watch", doha), "consumers without a filter receive every release")
 
     def test_reports_and_memos_can_never_be_cited_as_contractor_obligations(self) -> None:
-        for collection in ("oversight_reports", "isoo_nisppac", "federal_register", "opm_memos"):
+        for collection in ("oversight_reports", "isoo_nisppac", "federal_register", "opm_memos", "omb_memos", "dib_cybersecurity"):
             role, binding = classify_authority({"collection_id": collection, "current_status": "current_or_verify"}, {})
             self.assertEqual(role, "training_or_context", collection)
             self.assertNotIn("binding_with", binding)

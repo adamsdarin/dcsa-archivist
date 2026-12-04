@@ -65,6 +65,44 @@ TAXONOMY: dict[str, dict[str, Any]] = {
                     "folder": "INFORMATION_AND_CYBERSECURITY/CMMC"},
     "federal-register-api": {"kind": "federal_register", "collection_id": "federal_register", "domain": "authorities", "authority_tier": 6,
                              "folder": "AUTHORITIES/FEDERAL_REGISTER"},
+    # Policy Watch R39 (owner, 2026-12-04, "add all of them"): contractor cybersecurity, CUI,
+    # acquisition and insider threat sources. Existing collections where the library has one.
+    **{f"dod-issuances-{slug}-cyber": {"kind": "dod_issuance", "collection_id": "dodi", "domain": "authorities", "authority_tier": 2,
+                                       "folder": "AUTHORITIES/DODI"} for slug in ("dodd", "dodi", "dodm")},
+    # DFARS class deviations (signed memos): government issuances that bind a contractor only
+    # through a contract, filed with the DFARS documents already in the library.
+    **{source: {"kind": "policy_document", "collection_id": "dfars", "domain": "information_and_cybersecurity", "authority_tier": 2,
+                "folder": "AUTHORITIES/FAR_DFARS"} for source in ("dpcap-rfo-deviations", "dpcap-class-deviations")},
+    # DPC's DFARS 252.204-7012 safeguarding page: FAQs and guidance about the clause, not the clause,
+    # so a collection of its own (operational guidance), never read as a contract clause.
+    "dpc-cyber-safeguarding": {"kind": "policy_document", "collection_id": "dfars_guidance", "domain": "information_and_cybersecurity",
+                               "authority_tier": 4, "folder": "INFORMATION_AND_CYBERSECURITY/FAR_DFARS"},
+    **{source: {"kind": "policy_document", "collection_id": "cui", "domain": "information_and_cybersecurity", "authority_tier": 3,
+                "folder": "INFORMATION_AND_CYBERSECURITY/CUI"} for source in ("dodcui-policy-memoranda", "dodcui-whats-new")},
+    # DCSA's CUI job aids and training pages: operational guidance from the CSA.
+    **{source: {"kind": "policy_document", "collection_id": "cui", "domain": "information_and_cybersecurity", "authority_tier": 4,
+                "folder": "INFORMATION_AND_CYBERSECURITY/CUI"} for source in ("dcsa-cui-resources", "dcsa-cui-policy-training")},
+    # NSA's Evaluated Products Lists and Policy Manual 9-12 (media sanitization and destruction).
+    "nsa-media-destruction-epl": {"kind": "policy_document", "collection_id": "information_security", "domain": "information_and_cybersecurity",
+                                  "authority_tier": 4, "folder": "INFORMATION_AND_CYBERSECURITY/INFORMATION_SECURITY"},
+    **{source: {"kind": "policy_document", "collection_id": "nist", "domain": "authorities", "authority_tier": 6,
+                "folder": "AUTHORITIES/NIST"} for source in ("nist-sp800-171-family", "nist-sp800-88")},
+    # DoD CIO library (FedRAMP equivalency, DIB and supply chain memos): a new collection beside CMMC.
+    "dodcio-library": {"kind": "policy_document", "collection_id": "dod_cio", "domain": "information_and_cybersecurity", "authority_tier": 4,
+                       "folder": "INFORMATION_AND_CYBERSECURITY/DOD_CIO"},
+    **{f"cdse-job-aids-{slug}": {"kind": "policy_document", "collection_id": "cdse_resources", "domain": "training_and_awareness",
+                                 "authority_tier": 6, "folder": "TRAINING_AND_AWARENESS"}
+       for slug in ("industrial", "insider-threat", "cybersecurity")},
+    # OMB memoranda direct executive agencies, not contractors: context, as OPM's memos are.
+    "omb-memoranda": {"kind": "policy_document", "collection_id": "omb_memos", "domain": "authorities", "authority_tier": 6,
+                      "folder": "AUTHORITIES/OMB_MEMOS"},
+    "dc3-dcise": {"kind": "policy_document", "collection_id": "dib_cybersecurity", "domain": "information_and_cybersecurity", "authority_tier": 6,
+                  "folder": "INFORMATION_AND_CYBERSECURITY/DIB_CYBERSECURITY"},
+    **{source: {"kind": "federal_register", "collection_id": "federal_register", "domain": "authorities", "authority_tier": 6,
+                "folder": "AUTHORITIES/FEDERAL_REGISTER"} for source in ("federal-register-far-overhaul", "federal-register-circia")},
+    # Executive orders as the Federal Register prints them, filed with the orders already held.
+    "federal-register-executive-orders": {"kind": "federal_register", "collection_id": "executive_orders", "domain": "authorities",
+                                          "authority_tier": 2, "folder": "AUTHORITIES/EXECUTIVE_ORDERS"},
     "gao-reports": {"kind": "oversight_report", "collection_id": "oversight_reports", "domain": "oversight", "authority_tier": 7,
                     "folder": "OVERSIGHT/GAO"},
     "dodig-reports": {"kind": "oversight_report", "collection_id": "oversight_reports", "domain": "oversight", "authority_tier": 7,

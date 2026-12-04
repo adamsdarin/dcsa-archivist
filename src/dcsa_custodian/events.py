@@ -24,6 +24,9 @@ CONSUMER_COLLECTIONS = {
         "dodi", "icd", "sead", "cfr", "executive_orders", "isl_current", "nisp_cybersecurity", "trusted_workforce_2_0",
         "federal_register", "isoo", "isoo_nisppac", "oversight_reports", "opm_memos", "personnel_vetting_guidance", "ncsc_resources",
         "cmmc",  # the DoD CIO CMMC watch, owner 2026-12-04
+        # contractor cybersecurity, CUI, acquisition and insider threat sources (R39, owner 2026-12-04)
+        "dfars", "dfars_guidance", "cui", "information_security", "nist", "dod_cio", "cdse_resources", "omb_memos",
+        "dib_cybersecurity",
     }),
 }
 
