@@ -180,12 +180,19 @@ python custodian.py --config "<config.json>" release --library-root "<library>" 
   (`src/dcsa_custodian/policy_intake.py` TAXONOMY): DoD issuances go to `dodi` beside the
   held ones (`DODI 5200.02 <subject> <date>`), ICDs to `icd`, SEADs to `sead`; new
   collections are `federal_register`, `oversight_reports`, `opm_memos`, `isoo`,
-  `isoo_nisppac`, `personnel_vetting_guidance` and `ncsc_resources`. An unknown source
-  stops the command.
+  `isoo_nisppac`, `personnel_vetting_guidance` and `ncsc_resources`. Forms go where the
+  library keeps the forms it holds: WHS DD forms and GSA's Standard Forms to `forms`
+  (`INDUSTRIAL_SECURITY/FORMS`, `DD 254 <title> <YYYY-MM>`), OPM's SF 86 to
+  `personnel_vetting_forms` (`PERSONNEL_VETTING/FORMS`). An unknown source stops the
+  command; a test holds every source of every `policy-watch-*` Librarian job except the
+  detection-only `ecfr-*` ones to having a rule.
 - **Identity.** Read from the document, checked against the listing: a DoD issuance's
   number, type, volume, change number and date must all be stated on pages 1-2; a Federal
   Register document must state its document number and carry its publication date on page
-  1; a GAO or IG report must state the report number its file name carries; anything else
+  1; a form must print its form number (`DD FORM 441` is not `DD FORM 441-1`), most of the
+  listed title's words and, beside the number, the listed edition (`DD FORM 254, APR 2026`,
+  `STANDARD FORM 312 (REV. 12/2023)`); with no edition listed (OPM) the one edition the form
+  prints names it; a GAO or IG report must state the report number its file name carries; anything else
   must state the identifiers its title names, or most of the title's words. Any mismatch
   stops the command and no plan is written.
 - **What it refuses.** A web-page memo (not a PDF), pages without embedded text, a title

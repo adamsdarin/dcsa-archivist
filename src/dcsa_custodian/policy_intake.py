@@ -103,6 +103,19 @@ TAXONOMY: dict[str, dict[str, Any]] = {
     # Executive orders as the Federal Register prints them, filed with the orders already held.
     "federal-register-executive-orders": {"kind": "federal_register", "collection_id": "executive_orders", "domain": "authorities",
                                           "authority_tier": 2, "folder": "AUTHORITIES/EXECUTIVE_ORDERS"},
+    # The rules behind the regulations Policy watch follows (owner, 2026-12-02): 32 CFR 155, 170 and 236,
+    # 5 CFR 731, 732 and 1400, the FAR and DFARS, the ITAR and EAR. Copies, filed as federal-register-api's are.
+    **{source: {"kind": "federal_register", "collection_id": "federal_register", "domain": "authorities", "authority_tier": 6,
+                "folder": "AUTHORITIES/FEDERAL_REGISTER"}
+       for source in ("federal-register-security-parts", "federal-register-acquisition", "federal-register-export")},
+    # Forms watch (owner, 2026-12-01): where the library already keeps the forms it holds. DD forms and
+    # GSA's Standard Forms beside DD 254, DD 441 and SF 312; OPM's SF 86 beside the SF 85, 85P and 86.
+    **{source: {"kind": "form", "collection_id": "forms", "domain": "industrial_security", "authority_tier": 3,
+                "folder": "INDUSTRIAL_SECURITY/FORMS"}
+       for source in ("dod-forms-dd0001-0499", "dod-forms-dd1500-1999", "dod-forms-dd2000-2499", "dod-forms-dd2500-2999",
+                      "dod-forms-dd3000-3499", "gsa-forms-library")},
+    "opm-standard-forms": {"kind": "form", "collection_id": "personnel_vetting_forms", "domain": "personnel_vetting", "authority_tier": 4,
+                           "folder": "PERSONNEL_VETTING/FORMS"},
     "gao-reports": {"kind": "oversight_report", "collection_id": "oversight_reports", "domain": "oversight", "authority_tier": 7,
                     "folder": "OVERSIGHT/GAO"},
     "dodig-reports": {"kind": "oversight_report", "collection_id": "oversight_reports", "domain": "oversight", "authority_tier": 7,
@@ -116,6 +129,15 @@ AUTHORITY_TEXT = {
 DOD_TYPES = {"I": ("DODI", "INSTRUCTION"), "D": ("DODD", "DIRECTIVE"), "M": ("DODM", "MANUAL"), "DTM": ("DTM", "MEMORANDUM")}
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 STOP = {"the", "and", "for", "with", "from", "that", "this", "into", "under", "dod", "dow", "department", "guide", "version", "pdf"}
+# A form number as the Librarian's listing gives it (form_key: "DD 254", "DD 441-1", "SF 85P", "DD 2962V2"),
+# and the ways the forms print it: "DD FORM 254", "STANDARD FORM 312", "SF-86", "OPTIONAL FORM 89".
+FORM_NUMBER = re.compile(r"(DD|SF|OF)\s*-?\s*0*(\d+)([A-Z0-9-]*)", re.IGNORECASE)
+FORM_PRINTED = {"DD": r"DD[\s-]*(?:FORM[\s-]*)?", "SF": r"(?:SF|STANDARD[\s-]*FORM)[\s-]*", "OF": r"(?:OF|OPTIONAL[\s-]*FORM)[\s-]*"}
+# The edition printed right after the number: "DD FORM 254, APR 2018", "STANDARD FORM 312 (REV. 12/2023)",
+# "Standard Form 901 (11-18)", "Standard Form 86 Revised November 2016".
+FORM_EDITION = (r"(?:\s*\(BACK\))?\s*[,(]?\s*(?:REV(?:ISED|\.)?\s*)?"
+                r"(?:(?P<month>JAN|FEB|MAR|APR|MAY|JUNE?|JULY?|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*\.?,?\s*(?P<year>\d{4})"
+                r"|(?P<month_number>\d{1,2})\s*[/-]\s*(?P<short_year>\d{4}|\d{2}))\b")
 
 
 def long_date(iso: str | None) -> str | None:
@@ -202,6 +224,63 @@ def _federal_register_identity(listing: dict[str, Any], pages: list[str]) -> dic
                          f"listing: {kind}, {listing.get('agencies')}, query {listing.get('query')!r}"]}
 
 
+def _form_editions(text: str, printed: str) -> set[str]:
+    """Every edition (YYYY-MM) the text prints right after the form number."""
+    editions = set()
+    for match in re.finditer(printed + FORM_EDITION, text, re.IGNORECASE):
+        if match["month"]:
+            month, year = [name[:3].casefold() for name in MONTH_NAMES].index(match["month"][:3].casefold()) + 1, int(match["year"])
+        else:
+            month, year = int(match["month_number"]), int(match["short_year"])
+            if year < 100:  # "(8-85)", "(11-18)": the century is the one that does not put the edition in the future
+                year += 2000 if 2000 + year <= date.today().year + 1 else 1900
+        if 1 <= month <= 12:
+            editions.add(f"{year:04d}-{month:02d}")
+    return editions
+
+
+def _form_identity(listing: dict[str, Any], pages: list[str]) -> dict[str, Any]:
+    """A form must print the listed form number, most of the listed title's words, and the listed edition.
+
+    The edition is read where forms print it, beside the number; a listing that gives none (OPM)
+    takes the one edition the form prints, and a form that prints none is named without one.
+    """
+    form = flat(str(listing.get("form") or listing.get("number") or ""))
+    parts = FORM_NUMBER.fullmatch(form)
+    if not parts:
+        raise ValueError(f"the listing's form number {form!r} is not a DD, SF or OF number")
+    prefix, suffix = parts[1].upper(), parts[3].upper()
+    form = f"{prefix} {int(parts[2])}{suffix}"
+    printed = rf"\b{FORM_PRINTED[prefix]}0*{int(parts[2])}{re.escape(suffix)}(?!-?[A-Za-z0-9])"
+    text = flat(" ".join(pages[:3]))
+    if not re.search(printed, text, re.IGNORECASE):
+        raise ValueError(f"pages 1-3 do not state form {form}")
+    title = flat(str(listing.get("title") or ""))
+    words = sorted(set(_significant(title)))
+    found = [word for word in words if word in text.casefold()]
+    if words and len(found) / len(words) < 0.6:
+        raise ValueError(f"only {len(found)} of {len(words)} words of the listing's title {title!r} appear on pages 1-3")
+    editions = _form_editions(text, printed)
+    if listing.get("edition") and not listing.get("edition_date"):
+        raise ValueError(f"the listing's edition {listing['edition']!r} is not a date; write its plan by hand")
+    if listing.get("edition_date"):
+        edition = str(listing["edition_date"])[:7]
+        if edition not in editions:
+            raise ValueError(f"the listing gives edition {listing.get('edition') or edition} but pages 1-3 print form {form} with "
+                             f"{', '.join(sorted(editions)) or 'no edition'}")
+        read = f"pages 1-3 print form {form} with the listing's edition {edition}"
+    elif len(editions) > 1:
+        raise ValueError(f"pages 1-3 print form {form} with more than one edition ({', '.join(sorted(editions))}) and the listing gives none")
+    else:
+        edition = next(iter(editions), None)
+        read = f"pages 1-3 print form {form} with edition {edition}; the listing gives none" if edition else \
+               f"neither the listing nor pages 1-3 give an edition of form {form}"
+    named = title if title.casefold().startswith(form.casefold()) else f"{form} {title}"
+    return {"stem": clean_name(f"{named} {edition or ''}", 150), "official_number": form,
+            "evidence": [f"pages 1-3 state form {form}", f"{len(found)} of {len(words)} words of the listing title appear on pages 1-3", read,
+                         f"listing row: {listing.get('number')}, {title!r}, edition {listing.get('edition') or 'not given'}"]}
+
+
 def _report_number(package: dict[str, Any]) -> str | None:
     name = Path(urlparse(str(package.get("resolved_source_uri") or "")).path).stem
     match = re.fullmatch(r"(gao-\d{2}-\d+)|(dodig-\d{4}-\d+)|(dod-?oig-\d{4}-\d+)", name, re.IGNORECASE)
@@ -243,6 +322,10 @@ def identify(kind: str, package: dict[str, Any], pages: list[str]) -> dict[str, 
         if not listing:
             raise ValueError("a Federal Register package needs the Librarian's listing_row")
         return _federal_register_identity(listing, pages)
+    if kind == "form":
+        if not listing:
+            raise ValueError("a form package needs the Librarian's listing_row (form number, title, edition)")
+        return _form_identity(listing, pages)
     if kind == "oversight_report":
         number = _report_number(package)
         if not number:
