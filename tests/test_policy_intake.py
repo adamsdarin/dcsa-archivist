@@ -16,6 +16,7 @@ from dcsa_custodian.events import CONSUMERS, event_consumers, relevant_to, same_
 from dcsa_custodian.intake import stage_intake
 from dcsa_custodian.policy_intake import TAXONOMY, apply_supersession, build_policy_plan
 import test_custodian
+from _workspace import workspace_root
 from test_voi_intake import make_pdf
 
 PSP_LISTING = {"number": "DoWI 5200.02", "subject": "DoD Personnel Security Program (PSP)", "issued": "2014-03-21",
@@ -176,6 +177,89 @@ class PolicyIntakeTests(unittest.TestCase):
             self.assertNotEqual(role, "unclassified_role", source)
             self.assertIn(rule["authority_tier"], (1, 2, 3, 4, 6, 7), source)
         self.assertEqual(TAXONOMY["dpc-cyber-safeguarding"]["collection_id"], "dfars_guidance", "FAQs about a clause are not the clause")
+
+    # Every source the Librarian scans for Policy watch can be filed (2026-12-05): the forms watch and three
+    # Federal Register sources had no rule, so their first new document would have stopped at "no filing rule".
+    def test_every_source_a_policy_watch_job_scans_has_a_filing_rule(self) -> None:
+        """The eCFR sources are left out: they detect amendments only, and the Federal Register rule carrying
+        an amendment's text is what is released (dcsa-librarian config/source_registry.json)."""
+        schedule = read_json(workspace_root() / "dcsa-librarian/config/schedule.json")
+        scanned = {(job["id"], source) for job in schedule["jobs"] if job["id"].startswith("policy-watch-")
+                   for source in job.get("sources", []) if not source.startswith("ecfr-")}
+        self.assertTrue({"policy-watch-forms", "policy-watch-nisp"} <= {job for job, _ in scanned}, "the schedule was not read")
+        for job, source in sorted(scanned):
+            with self.subTest(job=job, source=source):
+                self.assertIn(source, TAXONOMY, f"{job} scans {source}, which has no filing rule")
+
+    def test_a_rule_behind_a_followed_regulation_is_filed_as_a_federal_register_copy(self) -> None:
+        for source in ("federal-register-security-parts", "federal-register-acquisition", "federal-register-export"):
+            self.assertEqual(TAXONOMY[source], TAXONOMY["federal-register-api"], source)
+        listing = {"document_number": "2026-23010", "title": "Industrial Personnel Security Clearance Program", "type": "Proposed Rule",
+                   "publication_date": "2026-11-20", "agencies": ["Defense Department"], "query": "Rules amending 32 CFR Part 155",
+                   "url": "https://www.govinfo.gov/content/pkg/FR-2026-11-20/pdf/2026-23010.pdf"}
+        pages = [["Federal Register / Vol. 91, No. 223 / Friday, November 20, 2026 / Proposed Rules", "32 CFR Part 155"],
+                 ["[FR Doc. 2026-23010 Filed 11-19-26; 8:45 am]"]]
+        self.plan(self.package(pages, "federal-register-security-parts", listing["url"], listing, "2026-23010.pdf"), pages, "fr155")
+        record = read_json(self.base / "fr155/plan.json")["items"][0]["record"]
+        self.assertEqual((record["collection_id"], record["authority_tier"], record["document_type"]), ("federal_register", 6, "Proposed Rule"))
+        self.assertTrue(record["human_source_path"].startswith("HUMAN_READABLE_DIRECTORY/AUTHORITIES/FEDERAL_REGISTER/FR 2026-23010 Industrial"))
+
+    def test_a_dod_form_is_checked_by_number_title_and_edition_and_filed_with_the_held_forms(self) -> None:
+        listing = {"number": "DD254", "form": "DD 254", "title": "Contract Security Classification Specification", "edition": "4/1/2026",
+                   "edition_date": "2026-04-01", "controlled": False, "page": "https://www.esd.whs.mil/Directives/forms/dd0001_0499/",
+                   "url": "https://www.esd.whs.mil/Portals/54/Documents/DD/forms/dd/dd0254.pdf"}
+        pages = [["DEPARTMENT OF DEFENSE", "CONTRACT SECURITY CLASSIFICATION SPECIFICATION", "1. CLEARANCE AND SAFEGUARDING"],
+                 ["DD FORM 254, APR 2026", "PREVIOUS EDITION IS OBSOLETE."]]
+        summary = self.plan(self.package(pages, "dod-forms-dd0001-0499", listing["url"], listing, "dd0254.pdf"), pages, "dd254")
+        item = read_json(self.base / "dd254/plan.json")["items"][0]
+        record = item["record"]
+        self.assertEqual(record["title"], "DD 254 Contract Security Classification Specification 2026-04")
+        self.assertEqual((record["collection_id"], record["domain"], record["authority_tier"], record["official_number"]),
+                         ("forms", "industrial_security", 3, "DD 254"))
+        self.assertTrue(record["human_source_path"].startswith("HUMAN_READABLE_DIRECTORY/INDUSTRIAL_SECURITY/FORMS/DD 254 "))
+        self.assertIn("with the listing's edition 2026-04", item["review"]["identity"])
+        self.assertIsNone(summary["supersession_proposals"])
+        added = {"changes": [{"document_id": record["document_id"], "kind": "added", "before": None, "after": {"collection_id": "forms"}}]}
+        self.assertTrue(relevant_to("fsotools-policy-watch", added))
+        self.assertEqual(classify_authority(record, {})[0], "official_operational_guidance")
+        # DD 441's row with DD 441-1's file: a suffix is a form of its own
+        appendage = [["APPENDAGE TO DEPARTMENT OF DEFENSE SECURITY AGREEMENT"], ["DD FORM 441-1, MARCH 2020"]]
+        dd441 = dict(listing, number="DD441", form="DD 441", title="DoD Security Agreement", edition="3/1/2020", edition_date="2020-03-01")
+        with self.assertRaisesRegex(ValueError, "do not state form DD 441$"):
+            self.plan(self.package(appendage, "dod-forms-dd0001-0499", listing["url"], dd441, "a.pdf"), appendage, "a")
+        older = [pages[0], ["DD FORM 254, APR 2018"]]
+        with self.assertRaisesRegex(ValueError, "edition 4/1/2026 but pages 1-3 print form DD 254 with 2018-04"):
+            self.plan(self.package(older, "dod-forms-dd0001-0499", listing["url"], listing, "b.pdf"), older, "b")
+        with self.assertRaisesRegex(ValueError, "'Obsolete' is not a date"):
+            self.plan(self.package(pages, "dod-forms-dd0001-0499", listing["url"], dict(listing, edition="Obsolete", edition_date=None), "c.pdf"),
+                      pages, "c")
+        for folder in ("a", "b", "c"):
+            self.assertFalse((self.base / folder / "plan.json").exists())
+
+    def test_standard_forms_are_filed_where_the_library_keeps_them(self) -> None:
+        cases = [  # (source, listing, pages, expected title, collection, tier)
+            ("gsa-forms-library", {"number": "SF312", "form": "SF 312", "title": "Classified Information Nondisclosure Agreement",
+                                   "edition": "12/2023", "edition_date": "2023-12", "url": "https://www.gsa.gov/system/files/SF312-23a.pdf"},
+             [["CLASSIFIED INFORMATION NONDISCLOSURE AGREEMENT", "AN AGREEMENT BETWEEN AND THE UNITED STATES"],
+              ["STANDARD FORM 312 (REV. 12/2023)", "Prescribed by ODNI"]],
+             "SF 312 Classified Information Nondisclosure Agreement 2023-12", "forms", 3),
+            ("gsa-forms-library", {"number": "SF701", "form": "SF 701", "title": "Activity Security Checklist", "edition": "8/1985",
+                                   "edition_date": "1985-08", "url": "https://www.gsa.gov/system/files/SF701-85.pdf"},
+             [["ACTIVITY SECURITY CHECKLIST", "STANDARD FORM 701 (8-85)"]], "SF 701 Activity Security Checklist 1985-08", "forms", 3),
+            # OPM's table gives no revision: the one edition the form prints names it
+            ("opm-standard-forms", {"number": "SF 86", "form": "SF 86", "title": "Questionnaire for National Security Positions",
+                                    "page": None, "url": "https://www.opm.gov/forms/pdf_fill/sf86.pdf"},
+             [["Standard Form 86", "Revised November 2016", "U.S. Office of Personnel Management",
+               "QUESTIONNAIRE FOR NATIONAL SECURITY POSITIONS"], ["Section 1 - Full Name"]],
+             "SF 86 Questionnaire for National Security Positions 2016-11", "personnel_vetting_forms", 4),
+        ]
+        for number, (source, listing, pages, title, collection, tier) in enumerate(cases):
+            with self.subTest(form=listing["form"]):
+                self.plan(self.package(pages, source, listing["url"], listing, f"form{number}.pdf"), pages, f"form{number}")
+                record = read_json(self.base / f"form{number}/plan.json")["items"][0]["record"]
+                self.assertEqual((record["title"], record["collection_id"], record["authority_tier"]), (title, collection, tier))
+                self.assertTrue(record["human_source_path"].startswith(f"HUMAN_READABLE_DIRECTORY/{TAXONOMY[source]['folder']}/{title}"))
+        self.assertEqual(TAXONOMY["opm-standard-forms"]["folder"], "PERSONNEL_VETTING/FORMS")
 
     def test_a_supersession_is_applied_only_after_the_new_edition_is_published(self) -> None:
         package = self.package(PSP_PAGES, "dod-issuances-dodi", PSP_LISTING["url"], PSP_LISTING, "520002p.pdf")

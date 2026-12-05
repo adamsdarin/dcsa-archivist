@@ -27,6 +27,7 @@ CONSUMER_COLLECTIONS = {
         # contractor cybersecurity, CUI, acquisition and insider threat sources (R39, owner 2026-12-04)
         "dfars", "dfars_guidance", "cui", "information_security", "nist", "dod_cio", "cdse_resources", "omb_memos",
         "dib_cybersecurity",
+        "forms", "personnel_vetting_forms",  # the forms watch, owner 2026-12-01
     }),
 }
 
