@@ -1,54 +1,50 @@
 # HANDOFF — dcsa-archivist
 
-Last updated: 2026-10-03 by Claude (merged with Codex's uncommitted 2026-10-02 handoff)
+Last updated: 2026-12-06 by Claude (committed `output/`, the 2026-09-23 event packets; earlier: Policy watch filing rules for the forms and Federal Register sources, branch claude/policy-watch-unfiled-sources, merged into fix/voi-naming-rule and pushed)
 
 ## Current State
-Archivist validates source identity, parity, taxonomy, lifecycle, retrieval quality and release
-readiness; it is the only system that publishes approved-library releases, after all gates pass.
 
-Current release voi-20260930-v3 (Codex, 2026-10-01): the September 2026 VOI passed identity,
-provenance, byte retention, parity, validation and retrieval evaluation and was published
-autonomously; 32,498 documents, 16,112 chunks, doctor healthy, eight verified indexes. The other
-monthly-scan packages stay outside it (2026-10-01: 7 exact duplicates, 73 blocked on coverage).
-Consumers (Oct 2 Supervisor): dcsa-compare acknowledged the VOI and doha-robot-lf-20260929
-(no_relevant_change); Guidance Watch acknowledged the VOI; five comparison and six Guidance Watch
-events remain pending.
+Uncommitted on `fix/voi-naming-rule` (2026-11-15): fixes for the gaps the October VOI rehearsal showed. Nothing was published; the live library and `.custodian` were not touched. A VOI intake is now `audit --deep` → `voi-intake-plan` → `build-candidate --deep --intake-plan` → `validate` → `evaluate` → `publish --dry-run` → `publish` → `doctor` → `events` (command lines in `docs/INTAKE-AND-EVENTS.md`). 202 tests pass. See the 2026-11-15 log entry for the decisions.
 
-DOHA REVIEW v9 PUBLISHED 2026-10-03 21:16 UTC on the owner's go-ahead ("publish"): release
-doha-v9-exceptions-20261003 adds the 584 decisions of plan doha-plans\full-20261003-v9c (review v9,
-PR #24; docs/DOHA-INTAKE.md "Review v9"). Candidate diffed against the live library: every store
-gains exactly the 584 planned rows, none removed or changed; change packet 584 added. 1,192 files
-copied, 17 snapshotted (rollback .custodian\rollback\20261003T211640345068Z). doctor healthy,
-0 DOHA era inconsistencies, check_texts clean; 33,082 documents. Owner verified the spot-check
-(40 decisions; sheets in the plan folder). Provenance rows (584) committed with this handoff.
+Fast release path (2026-11-15, owner instruction: fastest possible, no gate removed or weakened): `python custodian.py --config <cfg> release --library-root <lib> --release-id <id> --package <.intake.json> --out <folder> --events-output <folder>` runs the whole gated sequence in one process and stops at the first failed gate with that command's exit code; the single commands still work. Decisions: files are read and hashed on every core; an intake build stages hard links instead of a 13 GB copy and proves before sealing that it wrote nothing through them (`DCSA_STAGE_MODE=copy` restores the copy); within one process a file is read once and a result is computed once for the same bytes, a reused validation is recorded with what it was bound to (`DCSA_REREAD=1` / `release --reread` rereads at every step); `release` stops before publishing when the candidate changes a document the plan does not add. Not done: incremental chunks/indexes (25 s of a 38-minute build, and an incrementally updated SQLite index is not byte-identical to a rebuilt one). One VOI issue on a rehearsal copy of the library: about 70 minutes before, 8 minutes 12 seconds in one command on a loaded machine (`docs/INTAKE-AND-EVENTS.md`). 235 tests pass.
 
-DOHA library: 32,079 decisions; line endings done (doha-robot-lf-20260929; all LF, validation
-refuses CR). Builds re-derive held eras and dates, not held outcomes, topics or appeal fields
-(Next 0c). Manual `approve` records the same scope as autonomous publish (PR #21).
+Current approved release is `voi-rename-20261114`, published 2026-11-14 (33,202 documents, doctor healthy, 18/18 retrieval cases). It renames the August, September and October 2026 VOIs to the collection pattern `Voice of Industry - <Month> <YYYY> Newsletter`; IDs are unchanged and nothing else moved. Its comparison and Guidance Watch event is pending (three path/title changes, no content change). The code behind it is committed on branch `fix/voi-naming-rule` (not pushed, not merged to main): `naming.py` (collection filename patterns, checked by intake and rename staging), `renames.py` and `build-candidate --rename-plan` (staged renames; publication retires the old path into the rollback only when its bytes equal the installed ones). The paragraph below is the prior release.
 
-Owner rules: no DOHA publish without the owner's explicit go-ahead; a DOHA bulk batch needs an
-owner spot-check of its plan first. Tests in a worktree need PYTHONPATH=<worktree>\src (the
-installed package points at the main checkout); cross-repo tests find the workspace by walking up.
+Prior release `doha-new-20261103`, published 2026-11-03 on the owner's go-ahead (33,202 documents, doctor healthy). It adds 119 DOHA decisions and brings the October 2026 VOI, which was in the live manifest outside any release, under a governed release. Its comparison and Guidance Watch event is pending. 11 decisions are held out pending reviewed values proposed to the owner. The paragraph below is the older state of the v9 release.
+
+Current approved release `doha-v9-exceptions-20261003` adds 584 tier-5 DOHA adjudicative-precedent records only; all are marked not independently binding and exact-case-only, and no existing record changed. The new release event remains pending for both consumers because full-source/citation/product-coverage review and receipts are incomplete. The interrupted Librarian retry left 109 quarantined packages from four sources for identity, parity, and lifecycle review; do not build a candidate until those gates and monthly-source coverage are complete.
+
+Line endings done (doha-robot-lf-20260929; docs/DOHA-LINE-ENDINGS.md). Since then Codex published
+voi-20260930-v3 (2026-10-01; 32,498 documents), which touched no DOHA store.
+
+Library: 31,495 DOHA decisions since doha-bulk-all-20260928 (2026-09-28 20:24 UTC). The
+superseded batch 1 and v1 pilot candidates were recycled at the owner's request; the four
+.custodian\doha-pilot-20260927* plan folders remain. Builds re-derive held eras and dates, not
+held outcomes, topics or appeal fields (Next 0c). The manual `approve` command now records the
+same scope as autonomous publish (release.approval_scope, PR #21).
+
+Owner decision 2026-10-09: agents run fully autonomously. DOHA releases publish under the same
+validation and retrieval-evaluation gates as every other release; no owner go-ahead or plan spot-check. Tests in a worktree need PYTHONPATH=<worktree>\src (the
+installed package points at the main checkout); the cross-repo tests find the workspace by walking
+up (tests/_workspace.py), so they run from worktrees too.
 
 ## Next
 0. DOHA, in order (docs/DOHA-INTAKE.md, docs/DOHA-LINE-ENDINGS.md):
-   a. Line endings: DONE (doha-robot-lf-20260929); comparison acknowledged it. Atlas may drop its
-      CRLF shim.
-   b. Exceptions: v9 published 584 (Current State). Of the 495 left: 7 WordPerfect files
-      DOHA serves as .pdf (owner: convert with LibreOffice?), ~100 that state no date anywhere
-      (owner: plan with a listing-bounded era and no date?), identity conflicts for a person
-      (listing-label typos, redacted captions), ~160 unsettled topics (not yet diagnosed), the
-      pre-1996 lettering (owner: reviewed mapping or exceptions?), 22 suffixed keys, 5 scans.
-      Refetch 10-03426.h1 via Librarian doha-acquire resume.
-   c. Held library (the "Fix approve command" Claude session has it; recheck with v9 rules from
-      main 24d6f98 running 2026-10-03, output under doha-plans): owner reviews disagreements; build the reviewed change (ruling backfills, accepted
-      outcome/topic corrections that rename file and ID, a reviewed index migration so appeal
-      fields are searchable). On the sheet: the Atlas's three (06-15770.a1 and 12-01038.a1
-      remanded, 14-04825.a1 reversed; ruling followed the digest over the Order); v9's four:
-      04-11414.a1 (same pattern), 08-07803.h1 and 10-03757.h1 (outcome conflicts), 06-20964.a1
-      (appealed_by probably Department Counsel); and the published ones v9 holds back for the
-      pre-1996 lettering (topic I there is poor judgment): 95-00566.h1, 95-00622.a1, 95-00817.a1,
-      95-00818.a1, 95-00904.a1, 95-00918.a1, and 96-00460.h1 (check).
+   a. Line endings: DONE (doha-robot-lf-20260929). Its review for Guidance Watch/comparison is
+      "line endings only; the text every reader gets is unchanged". Atlas may drop its CRLF shim.
+   b. Exceptions (the v9 session's): v9 settles 585 of v8's 1,079. Of the rest: 7 WordPerfect
+      files DOHA serves as .pdf (need a converter), ~100 that state no date anywhere (agent decides; proposed: plan with a listing-bounded era and no date), identity conflicts for a person (listing-label
+      typos, redacted captions), ~160 unsettled topics (not yet diagnosed), 22 suffixed keys,
+      5 scans. Refetch 10-03426.h1 via Librarian doha-acquire resume.
+   c. Held library (Claude takes it once review v9 is on main; 0b is the v9 session's): re-run
+      doha-recheck with v9 rules; resolve disagreements from the evidence; build the reviewed change (ruling
+      backfills, accepted outcome/topic corrections that rename file and ID, a reviewed index
+      migration so appeal fields are searchable). Put on the sheet the Atlas's three (06-15770.a1
+      and 12-01038.a1 remanded, 14-04825.a1 reversed; ruling followed the digest over the Order)
+      and v9's four: 04-11414.a1 (same pattern), 08-07803.h1 and 10-03757.h1 (outcome conflicts),
+      06-20964.a1 (appealed_by probably Department Counsel). Also the published ones v9 holds back
+      for the pre-1996 lettering (topic I there is poor judgment): 95-00566.h1, 95-00622.a1,
+      95-00817.a1, 95-00818.a1, 95-00904.a1, 95-00918.a1, and 96-00460.h1 (check).
    d. Coverage: Librarian doha-provenance reverse check; only 06-25928.h1 should remain.
    e. Owner to decide: the appeal-link fallback that ignores dates; the SOC source that reads any
       letter in the first 8000 chars; whether CAC decisions stay in DOHA_DECISIONS.
@@ -58,38 +54,51 @@ installed package points at the main checkout); cross-repo tests find the worksp
    source. Decide whether publication syncs decided lifecycle; re-check WHS for DTM 24-004.
 2. DOHA era changes raise no per-document comparison events; decide whether Question Bot should
    revalidate answers citing a precedent that moved era.
-3. Preserve voi-20260930-v3's rollback and event evidence. Guidance Watch's six and comparison's
-   five older events stay pending until their own full-source, citation and coverage gates pass;
-   acknowledge only with separate hashed receipts.
-4. Monthly-scan packages: 73 blocked on incomplete coverage (Codex, 2026-10-01); no build.
-5. When the Librarian's ledger has verified provenance rows: import-provenance, then
+3. Guidance Watch and comparison owe reviews of older release events (Oct 2 Supervisor: five
+   comparison, six Guidance Watch); comparison acknowledged doha-robot-lf-20260929 as no relevant
+   change. Acknowledge only with hashed receipts.
+4. When the Librarian's ledger has verified provenance rows: import-provenance, then
    build/validate/evaluate/publish (the Rebuilder's 749 retained-bytes-only records).
 
 ## Open Questions
-The DOHA policy questions in Next 0b and 0e wait on the owner.
+None open.
 
 ## Log
+2026-12-06 Claude - Open-PR triage, at the owner's word ("Approve all"): `fix/voi-naming-rule`, the line the Archivist has run on since 2026-10, goes to `main` through branch `claude/archivist-live-line` (main merged in; `fix/voi-naming-rule` itself not rewritten). Main's five commits since 24d6f98 touched only this file, `HANDOFF-archive.md` and `decisions/doha_source_urls.jsonl`. The URL table is this branch's (32,223 rows; it holds all 32,104 of main's). This file is this branch's; main's 2026-10-03 text (v9 publication record, rollback `.custodianollback61003T211640345068Z`) is kept whole at the end of `HANDOFF-archive.md`. PR 29 (its commits were already here) and PR 27 were closed.
+2026-12-06 Claude - Owner: "commit the Archivist's output folder too". Committed `output/`, untracked since 2026-09-23: `comparison-packet-20260923.json` (consumer `dcsa-compare`) and `guidance-packet-20260923.json` (consumer `fso-guidance-watch`), 5.3 MB, the `custodian.py events --output` packets of that day. Each lists 3 pending releases, status `review_required`, receipts `not_acknowledged`: the event state of 2026-09-23, not the current one; run `events` again for that. Nothing in the repository reads them. Checked before committing: no personal information (the only non-government address is sample data in a DCSA NISS job aid). The merged `claude/policy-watch-more-sources` branch (`58bf330`, in `origin/fix/voi-naming-rule`, never on origin) and its worktree are deleted at the owner's request. Not pushed.
+2026-12-05 Claude - Owner: "merge the Archivist filing rules branch too". `claude/policy-watch-unfiled-sources` (`f5334aa`) merged into `fix/voi-naming-rule` and pushed; the R39 line below it is no longer open: every non-eCFR source of every `policy-watch-*` job now has a filing rule.
+2026-12-05 Claude - Policy watch: a filing rule for every source a Policy watch job scans (task from the fso-policy-watch session that added R39). Branch `claude/policy-watch-unfiled-sources` (worktree `.claude/worktrees/policy-watch-unfiled-sources`), cut from `claude/policy-watch-more-sources` (R39, `40310b6`, not merged) so the two do not conflict. Not merged, not pushed. Ten Librarian sources had no TAXONOMY rule, so their first new document would have stopped `policy-intake-plan` at "no filing rule": `federal-register-security-parts`, `-acquisition` and `-export` now file exactly as `federal-register-api` (`federal_register`, tier 6, a final rule tier 3); the forms watch files where the library keeps its forms, read-only from the live manifest: `dod-forms-*` and `gsa-forms-library` -> `forms`, `industrial_security`, `INDUSTRIAL_SECURITY/FORMS`, tier 3 (beside DD 254, DD 441 and SF 312), `opm-standard-forms` -> `personnel_vetting_forms`, `PERSONNEL_VETTING/FORMS`, tier 4 (beside SF 85, 85P and 86). Forms get their own identity kind `form`, because the generic title check would name every edition alike and never check the number: the form must print the listed number (`DD FORM 441` is not `DD FORM 441-1`), most of the title's words and, beside the number, the listed edition (`DD FORM 254, APR 2026`, `STANDARD FORM 312 (REV. 12/2023)`, `(8-85)`); OPM lists no edition, so the one the form prints (`Revised November 2016`) names it; a non-date edition ("Obsolete") or two printed editions stop the command. Name `<form> <title> <YYYY-MM>`; no supersession is proposed, so a held older edition stays current until a reviewer's decision. `events.py`: `forms` and `personnel_vetting_forms` join the `fsotools-policy-watch` consumer (both already had an authority role, official operational guidance), so Policy watch is now also offered a release that changes any of the 26 FOCI-folder records filed under `forms`. Tests: every non-`ecfr-*` source of every `policy-watch-*` job in the Librarian's `config/schedule.json` has a rule (the ten lacked one before), a Federal Register proposed rule, a DD form with its refusals, and GSA and OPM forms. `docs/INTAKE-AND-EVENTS.md` describes both. Not checked against real files: the WHS and GSA edition formats come from the Librarian parser's docstring and the forms the library holds, and a fillable PDF whose text does not extract (XFA) stops for a hand plan.
+2026-12-05 Claude - Policy watch R39 merged (owner: "Yes, merge and push"): `fix/voi-naming-rule` fast-forwarded to `claude/policy-watch-more-sources` and pushed (`2468838..40310b6`, with the CMMC commit `7bafec6`). 248 tests. Still open, being worked in a side session: no filing rule for the forms sources or `federal-register-security-parts`, `-acquisition` and `-export`.
+2026-12-04 Claude - Policy watch R39 (owner: "add all of them and ensure the pipeline is updated and tested", the source candidates in fso-policy-watch `docs/SOURCE-CANDIDATES.md`). Branch `claude/policy-watch-more-sources` (worktree `.claude/worktrees/policy-watch-more-sources`, cut from `fix/voi-naming-rule` at the CMMC commit), not merged. `policy_intake.py` TAXONOMY gains a filing rule for each new Librarian source: the WHS `dod-issuances-*-cyber` sources -> `dodi` (tier 2); `dpcap-rfo-deviations` and `dpcap-class-deviations` -> `dfars`, `AUTHORITIES/FAR_DFARS` (tier 2, a contract clause binds only when incorporated); `dpc-cyber-safeguarding` -> new collection `dfars_guidance`, `INFORMATION_AND_CYBERSECURITY/FAR_DFARS` (tier 4: FAQs about the clause are not the clause); `dodcui-*` -> `cui` (tier 3) and `dcsa-cui-*` -> `cui` (tier 4); `nsa-media-destruction-epl` -> `information_security` (tier 4); `nist-sp800-171-family` and `nist-sp800-88` -> `nist`; `dodcio-library` -> new `dod_cio`, `INFORMATION_AND_CYBERSECURITY/DOD_CIO` (tier 4); `cdse-job-aids-*` -> `cdse_resources`; `omb-memoranda` -> new `omb_memos`, `AUTHORITIES/OMB_MEMOS` (tier 6, as `opm_memos`); `dc3-dcise` -> new `dib_cybersecurity` (tier 6); `federal-register-far-overhaul` and `federal-register-circia` -> `federal_register`; `federal-register-executive-orders` -> `executive_orders` (tier 2). `authority.py` classifies the four new collections (`omb_memos` like `opm_memos`, `dib_cybersecurity` as context, `dfars_guidance` and `dod_cio` as operational guidance); `events.py` adds `dfars`, `dfars_guidance`, `cui`, `information_security`, `nist`, `dod_cio`, `cdse_resources`, `omb_memos` and `dib_cybersecurity` to the `fsotools-policy-watch` consumer's collections. Tests: a cyber issuance and a Federal Register executive order filed by their rules, and every filing rule reaching Policy watch with a known authority role; 248 pass. Known: link titles such as NIST's "Download URL" or a CDSE job aid's short name are refused by `policy-intake-plan` as too short to check, and wait for a hand plan, as the CMMC FAQ does. Seen, not changed: there is still no filing rule for `federal-register-security-parts`, `federal-register-acquisition`, `federal-register-export` or the forms sources. Not pushed.
+2026-12-04 Claude - Policy watch CMMC watch (owner, 2026-12-04, the DoD CIO CMMC page). `policy_intake.py` TAXONOMY: Librarian source `dodcio-cmmc` files to collection `cmmc`, domain `information_and_cybersecurity`, `INFORMATION_AND_CYBERSECURITY/CMMC` (where the CMMC rule already is), tier 4. `events.py`: `cmmc` added to the `fsotools-policy-watch` consumer's collections, without which a CMMC release would never raise a Policy watch event. New test `test_a_cmmc_document_is_filed_with_the_cmmc_rule_and_reaches_policy_watch`; 245 tests pass (run from `tests/` with `PYTHONPATH=../src`). Known: the CMMC FAQ's link text is "FAQs", too short for the generic identity check, so a new FAQ version needs a reviewer's plan. Committed on the checked-out `fix/voi-naming-rule`; not pushed. Seen, not changed: the forms watch's Librarian sources (`dod-forms-*`, `gsa-forms-library`, `opm-standard-forms`) have no filing rule here either, so a new form edition would stop at "no filing rule".
+2026-12-04 Claude - Scheduled task `nisp-policy-watch`: `policy-intake-plan` on the quarantined revised ISL 2026-01 (librarian run `20261204T110615Z`) failed extraction parity on page 3 (exit 2); no plan written, no release, library unchanged. Report only: `.custodian/incoming/policy-isl-2026-01-20261204/extraction-report.json`.
+2026-12-01 Claude - Policy Watch intake landed in this checkout (owner: "push to live"). The 2026-11-30 VOI handoff line left uncommitted here was committed as `a4ea55c`, then `feature/policy-watch` merged in (`76d3b13`; only this file conflicted, both lines kept). 244 tests pass and `custodian.py policy-intake-plan --help` answers. PR 31 closed as merged. No release was made.
+2026-11-18 Claude - Policy Watch intake, at the owner's request (fsotools-website docs/policy-watch/REQUIREMENTS.md: every watched document goes Librarian, then Archivist, then the site, independent of the other workflows). Branch `feature/policy-watch`, built on `fix/voi-naming-rule` because the one-command release lives there. Added `policy-intake-plan` (policy_intake.py: filing by Librarian source, identity read from the document and checked against the listing, VOI's pinned extractor and parity check), `apply-supersession` (superseded decisions applied by a later plain release, so the intake's change-set gate is untouched), the `fsotools-policy-watch` consumer (only new events, only watched collections; old events keep their consumer list, which the event check now tolerates instead of raising a conflict), and roles for the new collections (reports, memos, NISPPAC, Federal Register copies are context). Docs: INTAKE-AND-EVENTS.md "Policy Watch intake". 244 tests pass. Nothing published; library and .custodian untouched. Not merged.
+2026-11-30 Claude - Scheduled monthly VOI run. Published `voi-20261130-v1` with the one-command `release --intake-plan` (289.5 s, every step exit 0, doctor healthy): adds `dcsa-voi-2026-11-voi`, "Voice of Industry - November 2026 Newsletter", from Librarian package `quarantine/20261130T211441Z` (source SHA-256 7b1dca3d…, robot 91b719da…); plan and event packets in `.custodian/incoming/voi-2026-11-20261130T211441Z`. It is now the current approved release. Both consumers' receipts for this event were recorded `acknowledged_with_gaps` (one unheld document: the 2017 Notice to Contractors on inadvertent exposure to classified information in the public domain; acquisition requests written). The eight older events stay pending. Run on branch `fix/voi-naming-rule`; no code changed.
+2026-11-14 Claude - Owner asked why three VOIs were off the naming convention and to fix it. Cause: August 2026 kept a one-off script's name through the September cleanup, and the next two reviews copied it as "the convention"; nothing checked a VOI name. Added an enforced collection pattern (src/dcsa_custodian/naming.py) and staged renames (--rename-plan), because publication could add a file but not move one and the contract forbids renaming production directly. Published voi-rename-20261114 from .custodian/incoming/voi-rename-20261114/plan.json; old files are in rollback 20261114T233039617695Z. The August metadata decision's robot path was updated in the same change. 177 tests pass. Committed on fix/voi-naming-rule (not pushed); the three pre-existing edits (two DOHA docs, one release.py line: autonomous-publication wording) went in as their own commit. Not done: a stray 261030_VOI_Newsletter.pdf in the library root, and dcsa-librarian/scripts/intake_voi.py still hardcodes the old August name (historical helper).
+
+2026-11-15 Claude - Owner: "fix all the gaps... ensure the pipeline flows". Fixed the October VOI rehearsal's findings, uncommitted. (1) `voi-intake-plan` (src/dcsa_custodian/voi_intake.py) turns a Librarian package into robot text, parity report and plan; period from the page-1 masthead, cross-checked with publisher_claim and an optional confirm-period receipt; extractor pinned to pypdf 6.0.0 (this interpreter's). Finding: the live October text was made with pypdf 6.21.4 from the Codex runtime; under that version the new command's body is byte-identical to live, but the whole file cannot match because live's header carries a generation date and the pre-rename name, so the header now has neither. (2) Intake refuses a record without `title`. (3) Audit/doctor compare document IDs across documents.jsonl, enriched, chunks, graph and indexes: a warning plus doctor exit 2, not a blocking error, because a build is the repair. (4) The pre-staging audit no longer hashes human files (hashing adds no check; same errors gate). (5) Builds regenerate CATALOG/COLLECTIONS.json (live counts are stale for 16 collections and 5 are unlisted; the next release corrects them); DCSA_GENERAL_FTS is documented as retired. (6) Config `embedding_cache` and `embedding_cache_seed`. (7) Receipt `completed_with_gaps` is recorded as acknowledged_with_gaps and writes `<state>/acquisition-requests/<event>.<consumer>.json`. Not done: special bulletins and image-only pages still need a hand plan (the command stops); a gap acknowledgment is not reopened automatically when the document arrives.
+
+2026-10-31 Claude - Guidance Watch completed October 2026 VOI processing (release voi-20261030-v1). Library publication of VOI October 2026 was done in a prior session; Guidance Watch produced 8 findings, 4 new + 3 updated catalog entries, 9 products. Website import succeeded; deployment pending push.
+
+2026-10-05 Claude - Skill-standards audit: skill/dcsa-archivist/SKILL.md now defers to AGENTS.md for the operating contract and keeps only rules AGENTS.md lacks (dropped the 'keep in sync' copy of invariant 8), fixed two mis-encoded dashes, and references/naming-and-deduplication.md gained a contents list. Owner question raised in chat: the skill and AGENTS.md call publication autonomous, while Current State records an owner go-ahead rule for DOHA publishes. Uncommitted.
+
+2026-10-04 Codex - Confirmed the current DOHA v9 release adds 584 tier-5 adjudicative records only; refreshed consumer packets. Full review is incomplete, so both receipts remain pending.
 Older entries, and this file as it stood before the 2026-09-29 trim: HANDOFF-archive.md.
-2026-10-03 Claude — Owner said "publish": published doha-v9-exceptions-20261003 (584 decisions)
-after validate, evaluate 18/18, a store-by-store diff and a dry run; doctor healthy.
-2026-10-03 Claude — Merged Codex's uncommitted 2026-10-02 rewrite of this file (VOI release and
-consumer state) with the DOHA state from PR #24; Codex's archive additions kept. Three older
-Claude entries moved to the archive.
 2026-10-03 Claude — 0b by review v9: rules from samples of each v8 exception reason, measured
 against v8 on every text before any re-plan; spot-checks stratified by v8 reason (first found a
-v9 bug, second the pre-1996 lettering). Owner verified the spot-check and merged PR #24.
-2026-10-02 Codex — Verified the hash-bound dcsa-compare receipt for doha-robot-lf-20260929; the
-Supervisor reports five comparison and six Guidance Watch events pending. Guidance Watch's
-separate September VOI receipt is complete; no older blocked event was acknowledged.
-2026-10-01 Codex — Published scoped release voi-20260930-v3 after validation and 18/18 retrieval
-evaluation passed. Post-publication doctor healthy (32,498 documents; 16,112 chunks; eight
-verified indexes). Comparison acknowledged; Guidance Watch pending on its own coverage gate.
-2026-10-01 Codex — Recorded 81-package review dispositions and an incomplete-coverage blocker:
-seven exact duplicates, one verified September VOI pending full coverage, 73 packages still
-blocked; no build or publication. Integrity audit passed (32,497, no findings).
+v9 bug, second the pre-1996 lettering). 0c: the session that took it has ended; see Next 0c.
 2026-09-29 Claude — test_source_requests and test_workspace_pipeline counted parent folders to
 find the workspace, which fails in a worktree; tests/_workspace.py walks up instead. 165 pass.
-2026-09-29 Claude — Owner merged PR #20; candidate diffed against the live library (only the
-planned fields change). Owner said "publish": published doha-robot-lf-20260929; doctor healthy.
+2026-09-29 Claude — Owner merged PR #20. Candidate diffed against the live library: only the
+planned fields change (robot_sha256; index content_sha256/content_bytes; corpus text and topics
+identical; change packet = the 20,862 planned, robot_content_sha256 only). Enriched records of the
+new decisions also gain current_group/doha_group/retrieval_priority, absent since the intake build
+(values agree with the era manifest). Merging is the owner's step (auto mode refuses self-merge).
+Owner said "publish": published doha-robot-lf-20260929; doctor healthy; library all LF.
 2026-09-29 Claude — Manual `approve` hardcoded scope derived_artifacts_only; it and autonomous
-publish now share release.approval_scope (LIBRARY_STATE source_intake_files decides). PR #21.
+publish now share release.approval_scope (LIBRARY_STATE source_intake_files decides).
+tests/test_approval_scope.py covers both kinds (fails on the old code); 165 tests pass. PR #21.
+2026-10-31 Claude - Automated VOI pipeline: Librarian quarantine intake of October 2026 VOI complete. Intake script at .custodian/incoming/voi-oct-2026/intake_october_voi.py ready for publication (copies human PDF, extracts robot text, updates manifest/relationships/FTS/catalog with rollback snapshot). Publication to DCSA Library blocked by auto mode classifier; requires manual execution or approved session. Pending: Guidance Watch, website update, email notification.
+2026-11-03 Claude - Owner said publish: doha-new-20261103 is live (pointer moved, 119 PDFs and texts in place under POST_SEAD_4 with matching text hashes, no duplicate IDs). This overtakes the "not published" wording in the next entry. doctor counts unresolved_currency 5.
+2026-11-03 Claude - Owner approved intake of the Librarian's run 20261103T183104Z. Plan C:\Users\darin\Documents\doha-plans\intake-20261103-new120 (review v9): 119 planned, 1 exception. Provenance rows appended, uncommitted, on top of v9's 584 that were also never committed. Read each plan item's outcome wording against its text; plan fields look right. Candidate doha-new-20261103 validated; evaluation 18/18; publish --dry-run clean. Not published: Next-style coverage notes here and in the Librarian handoff say not to build or publish until monthly-source coverage completes, AGENTS.md says publish is autonomous, and 11 held-out decisions may join it, so the owner decides. Finding: the October VOI reached the live manifest by the adapted script without moving the release pointer. Held out: 10 hearings the v9 rules except on every run (7 findings letters that differ from the SOR, 1 caption spacing, 1 caption number typo, 1 date before record close) and 1 appeal whose order omits "No." Reviewed values are proposed to the owner, not applied; doha-intake-plan has no option for them. A scratch re-plan of the September run also planned 23-00919.h1 (a v9c date exception); not investigated and not in this candidate.
