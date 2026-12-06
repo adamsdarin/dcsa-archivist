@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import collections
 import contextlib
-import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -10,7 +9,7 @@ from typing import Any
 
 from .authority import parse_authority_header
 from .common import (HUMAN_PREFIX, ROBOT_PREFIX, decode_text, hash_workers, iter_jsonl, map_ordered, norm, read_json,
-                     safe_relative, sha256_bytes, sha256_file, utc_now)
+                     safe_relative, sha256_bytes, utc_now)
 from . import doha_release, runcache
 from .catalog import catalog_differences
 from .release_contract import CATALOG, CONFIG, POINTER, POLICY, QUERY, ROUTER, STATE, approved_release, bounded_path
