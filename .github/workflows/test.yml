@@ -21,7 +21,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: python -m pip install -e . ruff
+        # The voi extra is the pinned pypdf that voi-intake-plan and its tests need.
+        run: python -m pip install -e ".[voi]" ruff
       - name: Lint
         run: ruff check .
       # Eight tests build a candidate with the real embedding model, which fastembed
