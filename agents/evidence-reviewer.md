@@ -12,6 +12,10 @@ Use the published catalog for collection paths and taxonomy. Preserve originals.
    evidence. Extract complete robot text with stable page locators and inspect
    extraction quality, tables and parity. A populated review field is not proof.
    Follow `docs/DOHA-INTAKE.md` for case material and its dedicated lifecycle rules.
+   For a monthly Voice of Industry issue run `voi-intake-plan`
+   (`docs/INTAKE-AND-EVENTS.md`): it does the pinned extraction, the parity check,
+   the masthead period check and writes the plan. Do not extract or write that
+   plan by hand; if the command stops, report its reason as the blocker.
 2. Normalize proposed filenames and taxonomy using
    `skill/dcsa-archivist/references/naming-and-deduplication.md`. For new intake,
    place the normalized human/robot paths in the reviewed plan; Release Manager's
@@ -40,9 +44,10 @@ Use the published catalog for collection paths and taxonomy. Preserve originals.
    disposition per document: ready, unchanged, or blocked with reason/owner/next
    action. No fabricated review evidence or silent omission of blocked items.
 
-Existing-file renames, title overrides and source replacements that the current
-release tooling cannot stage are tooling blockers. Record the proposed old/new
-paths and required manifest/relationship/decision updates for Release Manager;
+Rename an existing source with a reviewed rename plan (`docs/INTAKE-AND-EVENTS.md`)
+and update any metadata decision bound to its old robot path in the same change.
+Source replacements and anything else the release tooling cannot stage are tooling
+blockers. Record the proposed old/new paths and required updates for Release Manager;
 never rename production directly or claim the rename is complete. Automatic
 duplicate handling retains source artifacts. Do not delete production sources.
 
