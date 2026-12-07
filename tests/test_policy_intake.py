@@ -14,7 +14,7 @@ from dcsa_custodian.authority import classify_authority
 from dcsa_custodian.common import read_json, sha256_file, write_json
 from dcsa_custodian.events import CONSUMERS, event_consumers, relevant_to, same_event
 from dcsa_custodian.intake import stage_intake
-from dcsa_custodian.policy_intake import TAXONOMY, apply_supersession, build_policy_plan
+from dcsa_custodian.policy_intake import TAXONOMY, apply_supersession, build_policy_plan, identify
 import test_custodian
 from _workspace import workspace_root
 from test_voi_intake import make_pdf
@@ -109,6 +109,18 @@ class PolicyIntakeTests(unittest.TestCase):
         wrong = [[pages[0][0].replace("November 2", "November 3")], pages[1]]
         with self.assertRaisesRegex(ValueError, "publication date"):
             self.plan(self.package(wrong, "federal-register-api", listing["url"], listing, "x.pdf"), wrong, "x")
+
+    def test_a_federal_register_number_printed_with_a_dash_other_than_a_hyphen_is_the_same_number(self) -> None:
+        listing = {"document_number": "2026-23044", "title": "Questionnaire for National Security Positions", "type": "Notice",
+                   "publication_date": "2026-11-12", "url": "https://www.govinfo.gov/content/pkg/FR-2026-11-12/pdf/2026-23044.pdf"}
+        header = "Federal Register / Vol. 91, No. 217 / Thursday, November 12, 2026 / Notices"
+        # govinfo prints an en dash; the synthetic PDF cannot carry one, so the check is given the extracted text.
+        for dash in "-‐‑‒–":
+            identity = identify("federal_register", {"listing_row": listing}, [header, f"[FR Doc. 2026{dash}23044 Filed 11-10-26]"])
+            self.assertIn("the text states FR document number 2026-23044", identity["evidence"])
+        for other in ("2026–23045", "2026 23044", "2026—23044"):
+            with self.assertRaisesRegex(ValueError, "never states Federal Register document number"):
+                identify("federal_register", {"listing_row": listing}, [header, f"[FR Doc. {other} Filed 11-10-26]"])
 
     def test_an_oversight_report_needs_its_report_number_in_the_text(self) -> None:
         url = "https://www.gao.gov/assets/gao-27-109100.pdf"

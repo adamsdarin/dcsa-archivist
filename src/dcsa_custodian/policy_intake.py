@@ -128,7 +128,8 @@ AUTHORITY_TEXT = {
 }
 DOD_TYPES = {"I": ("DODI", "INSTRUCTION"), "D": ("DODD", "DIRECTIVE"), "M": ("DODM", "MANUAL"), "DTM": ("DTM", "MEMORANDUM")}
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-STOP = {"the", "and", "for", "with", "from", "that", "this", "into", "under", "dod", "dow", "department", "guide", "version", "pdf"}
+PRINTED_HYPHENS = str.maketrans(dict.fromkeys("‐‑‒–", "-"))
+STOP = {"the","and", "for", "with", "from", "that", "this", "into", "under", "dod", "dow", "department", "guide", "version", "pdf"}
 # A form number as the Librarian's listing gives it (form_key: "DD 254", "DD 441-1", "SF 85P", "DD 2962V2"),
 # and the ways the forms print it: "DD FORM 254", "STANDARD FORM 312", "SF-86", "OPTIONAL FORM 89".
 FORM_NUMBER = re.compile(r"(DD|SF|OF)\s*-?\s*0*(\d+)([A-Z0-9-]*)", re.IGNORECASE)
@@ -212,7 +213,8 @@ def _dod_identity(listing: dict[str, Any], pages: list[str]) -> dict[str, Any]:
 
 def _federal_register_identity(listing: dict[str, Any], pages: list[str]) -> dict[str, Any]:
     number = str(listing.get("document_number") or "")
-    if not number or number not in flat(" ".join(pages)):
+    # govinfo prints the number with an en dash where the listing has a hyphen.
+    if not number or number not in flat(" ".join(pages)).translate(PRINTED_HYPHENS):
         raise ValueError(f"the document never states Federal Register document number {number!r}")
     published = listing.get("publication_date")
     if not published or long_date(published) not in flat(pages[0]):
