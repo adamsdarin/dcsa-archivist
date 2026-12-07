@@ -237,6 +237,10 @@ plans, acquisition requests; relative to this repository or absolute),
   go to the run's own cache. Use it for a rehearsal that must not write to the
   live state: set it to `<repository>/.custodian/embedding_cache.sqlite`.
 
+- `retention`: what the state directory keeps (see "Retention"). Default
+  `{"rollback_keep": 3, "grace_hours": 6, "auto_prune": true}`. `rollback_keep`
+  is at least 1.
+
 `DCSA_EMBED_CACHE=0` still disables the cache for one run.
 
 Environment switches for the fast path, all off by default:
@@ -251,6 +255,48 @@ Environment switches for the fast path, all off by default:
   default is the core count for a library of 2,000 decisions or more, 0 keeps it
   in the main process. If the pool cannot start, the work is done in the main
   process and `doha_classify_pool_failed` appears in the run report.
+
+## Retention: the state directory keeps what is in flight
+
+Owner, 2026-12-07: the Archivist stores documents only in the moment. Before
+then nothing removed what a run left in the state directory, and it held about
+105 GB beside a 22 GB library: every candidate whole (about 1.2 GB each, copies
+of what the library holds once published), a rollback snapshot per publication,
+each run's consumer packets, and the staged library of every build that was
+stopped.
+
+`release` ends with a `prune` step, and `publish` prunes once the publication is
+verified; neither fails because of it (a problem is reported in the output and
+the next run retries). `build-candidate` with a plan first removes intake
+staging whose build has ended, and marks its own staging with `OWNER.json` (its
+process ID). By hand:
+
+```
+python custodian.py --config "<config.json>" prune --library-root "<library>"            # dry run: lists, removes nothing
+python custodian.py --config "<config.json>" prune --library-root "<library>" --apply
+```
+
+What stays:
+
+- the current release whole, and a candidate built on it (it can still be
+  published);
+- every release's `reports/` folder and top-level receipts (`RELEASE_MANIFEST`,
+  `VALIDATION`, `APPROVAL`). Each event names its release's
+  `reports/RELEASE_CHANGES.json` by path and hash and `events` reads it for every
+  event, so these stay for as long as the event does;
+- the newest `rollback_keep` rollback snapshots and the one the current pointer
+  names (AGENTS.md rule 9);
+- the newest packet of each consumer under `incoming` (`events --output` writes
+  a current one at any time);
+- anything written in the last `grace_hours`, and staging a running build owns.
+
+What goes: the `production`, `indexes` and `publication` folders of every other
+release (it gets `PRUNED.json`; publishing it is refused, build a new
+candidate), older rollback snapshots, staging of builds that ended, and older
+consumer packets. Staged files are mostly hard links to the library's own files:
+removing a link leaves the library's file, and a read-only file with another
+link is never made writable (it is left and listed). Nothing outside the state
+directory is removed.
 
 ## What the audit and doctor report
 
@@ -286,7 +332,8 @@ the candidate is sealed the build checks that every linked library file still
 has the size and modification time it had when it was linked; if one has changed,
 the build stops and no release manifest is written. `DCSA_STAGE_MODE=copy`
 restores the full copy. Budget disk space for the candidate and its indexes, not
-for a second corpus. Publication is unchanged: it installs real copies from the
+for a second corpus; once a later release is published, `prune` removes them
+(see "Retention"). Publication is unchanged: it installs real copies from the
 candidate, snapshots what it replaces into the rollback folder, and commits the
 pointer last. Intake supports new additions/editions, not in-place source
 replacement. Empty-root bootstrap is not implemented by this command.

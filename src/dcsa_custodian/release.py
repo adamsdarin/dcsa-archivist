@@ -30,6 +30,7 @@ from .wiki import build_graph, lint_report
 from .intake import stage_intake
 from .renames import stage_renames
 from .publication_lock import publication_lock
+from . import retention
 from .release_contract import STATE, POINTER, CATALOG, QUERY, CONFIG, POLICY, ROUTER, approved_release, bounded_path
 from .catalog import catalog_differences, collection_catalog
 
@@ -249,14 +250,18 @@ def build_candidate(project_root: Path, root: Path, config: dict[str, Any], rele
             raise RuntimeError("production audit failed before staging")
         state_root = project_root / config.get("state_directory", ".custodian")
         state_root.mkdir(parents=True, exist_ok=True)
+        # A build that was stopped leaves its staging behind (the temporary directory is
+        # removed only when this block exits). Remove what no running build owns first.
+        swept = retention.sweep_staging(project_root, config)
         with tempfile.TemporaryDirectory(prefix="intake-", dir=state_root) as temporary:
+            retention.claim_staging(Path(temporary))
             staged = Path(temporary) / "library"
             renames = None
             # Unchanged files are staged as hard links to the library's own bytes, not as a
             # second 13 GB copy (staging.py). `staging` records how, and what each linked
             # library file looked like, so the build can prove before sealing that it
             # wrote nothing through a link.
-            staging: dict[str, Any] = {}
+            staging: dict[str, Any] = {"swept_stale_staging": swept}
             try:
                 if intake_plan is not None:
                     changed = stage_intake(root.resolve(), staged, intake_plan.resolve(), staging)
@@ -681,6 +686,8 @@ def approve_candidate(release_dir: Path, approved_by: str, note: str) -> dict[st
 
 
 def publish_candidate(project_root: Path, root: Path, config: dict[str, Any], release_dir: Path, dry_run: bool = False) -> dict[str, Any]:
+    if (release_dir / retention.PRUNED).is_file():
+        raise RuntimeError(f"candidate {release_dir.name} was pruned (its built artifacts are gone); build a new candidate")
     with publication_lock(root):
         return _publish_candidate(project_root, root, config, release_dir, dry_run)
 
