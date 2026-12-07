@@ -8,3 +8,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # voi-intake-plan refuses any pypdf but the pinned one: another version wraps lines
+      # differently and changes the robot text hash of unchanged content (pyproject.toml, voi extra).
+      # Move the pin only as a reviewed change that re-extracts and compares the library's VOI texts.
+      - dependency-name: pypdf
