@@ -28,6 +28,7 @@ import difflib
 import re
 import shutil
 import subprocess
+from datetime import date as date_type
 from pathlib import Path
 from typing import Any, Callable
 
@@ -725,9 +726,59 @@ def pilot_sample(keys: list[str], size: int) -> list[str]:
     return chosen
 
 
+REVIEWED_FIELDS = ("identity", "decision_date", "outcome", "guidelines", "appeal")
+
+
+def load_reviews(path: Path | None, taxonomy: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Reviewed values for decisions the rules hold back, keyed by case key.
+
+    Each row names the case_key, who reviewed it (reviewed_by, reviewed_utc), the
+    evidence, and only the fields the reviewer settled: identity (why the caption that
+    did not match is this decision), decision_date, outcome, guidelines, and for an
+    appeal, appeal {disposition, appealed_by, reviewed_outcome}. A reviewed field takes
+    precedence over the rule's reading; every other field is still read by the rules,
+    and the record says which fields were reviewed and by whom."""
+    if path is None:
+        return {}
+    codes = set(taxonomy.get("guidelines", {}))
+    reviews: dict[str, dict[str, Any]] = {}
+    for row in _rows(path):
+        key = str(row.get("case_key", "")).lower()
+        if not KEY.match(key):
+            raise ValueError(f"reviewed row has no valid case_key: {row}")
+        if key in reviews:
+            raise ValueError(f"{key} is reviewed twice")
+        for field in ("reviewed_by", "reviewed_utc", "evidence"):
+            if not isinstance(row.get(field), str) or not row[field].strip():
+                raise ValueError(f"reviewed row for {key} requires {field}")
+        fields = [f for f in REVIEWED_FIELDS if f in row]
+        if not fields:
+            raise ValueError(f"reviewed row for {key} settles no field")
+        if "identity" in row and (not isinstance(row["identity"], str) or not row["identity"].strip()):
+            raise ValueError(f"reviewed identity for {key} must say why the text is this decision")
+        if "decision_date" in row:
+            date_type.fromisoformat(row["decision_date"])
+        if "outcome" in row and row["outcome"] not in ("approved", "denied"):
+            raise ValueError(f"reviewed outcome for {key} must be approved or denied")
+        if "guidelines" in row:
+            given = row["guidelines"]
+            if not isinstance(given, list) or not given or set(given) - codes:
+                raise ValueError(f"reviewed guidelines for {key} must be taxonomy codes: {given}")
+            row["guidelines"] = sorted(set(given))
+        if "appeal" in row:
+            appeal_row = row["appeal"]
+            if not key.rsplit(".", 1)[1].startswith("a"):
+                raise ValueError(f"{key} is not an appeal; it takes no reviewed appeal ruling")
+            if (not isinstance(appeal_row, dict) or appeal_row.get("disposition") not in ("affirmed", "reversed", "remanded")
+                    or appeal_row.get("reviewed_outcome") not in ("approved", "denied", None)):
+                raise ValueError(f"reviewed appeal ruling for {key} needs disposition and reviewed_outcome")
+        reviews[key] = {**row, "case_key": key, "fields": fields}
+    return reviews
+
+
 def build_plan(library: Path, run_dir: Path, not_held: Path, out_dir: Path,
                extract: Callable[[Path, Path], None], *, group: str | None = None, era: str | None = None,
-               limit: int | None = None, pilot: int | None = None) -> dict[str, Any]:
+               limit: int | None = None, pilot: int | None = None, reviewed: Path | None = None) -> dict[str, Any]:
     if out_dir.exists():
         raise FileExistsError(f"output directory already exists: {out_dir}")
     try:
@@ -735,6 +786,8 @@ def build_plan(library: Path, run_dir: Path, not_held: Path, out_dir: Path,
     except (OSError, ValueError) as exc:
         raise ValueError(f"cannot read the DOHA taxonomy at {library / TAXONOMY}; check --library-root: {exc}") from exc
     validate_taxonomy(taxonomy)
+    reviews = load_reviews(reviewed, taxonomy)
+    used_reviews: set[str] = set()
     listings = {row["case_key"]: row for row in _rows(not_held)}
     held, used_ids, used_paths = held_cases(library)
     twins = _held_texts(library)  # case -> decisions to compare a same-dated one against
@@ -794,13 +847,23 @@ def build_plan(library: Path, run_dir: Path, not_held: Path, out_dir: Path,
             text_path.unlink(missing_ok=True)
             refuse(key, "no usable text layer (likely a scan); needs OCR", characters=len(text.strip()))
             continue
+        rev = reviews.get(key)
+        if rev:
+            used_reviews.add(key)
+        reviewed_note = (f"reviewed by {rev['reviewed_by']} ({', '.join(rev['fields'])})" if rev else "")
         problem, identity_basis = identity(text, case_id, level)
+        if rev and "identity" in rev:
+            identity_basis = f"{reviewed_note}: {rev['identity']}" + (f" (rule: {problem})" if problem else "")
+            problem = None
         if problem:
             refuse(key, problem)
             continue
         listing = listings.get(key, {})
         titles = sorted(set(listing.get("listing_titles", [])))
-        era_result = classify(text, case_id, listing_title=titles[0] if len(titles) == 1 else None)
+        era_review = ({"document_id": key, "reviewed_by": rev["reviewed_by"], "reviewed_utc": rev["reviewed_utc"],
+                       "evidence": rev["evidence"], "decision_date": rev["decision_date"]}
+                      if rev and "decision_date" in rev else None)
+        era_result = classify(text, case_id, review=era_review, listing_title=titles[0] if len(titles) == 1 else None)
         decided = era_result.get("decision_date")
         if era_result["sead4_era"] not in ERA_FOLDERS or not decided:
             refuse(key, f"decision date not established: {era_result.get('era_basis')}",
@@ -819,15 +882,32 @@ def build_plan(library: Path, run_dir: Path, not_held: Path, out_dir: Path,
             refuse(key, f"the same decision as {twin}: DOHA posts it twice (same date, near-identical text); "
                         f"kept once as {twin}")
             continue
-        result, outcome_basis = outcome(text, level)
+        if rev and "outcome" in rev:
+            rule_result, rule_basis = outcome(text, level)
+            result, outcome_basis = rev["outcome"], f"{reviewed_note}: {rev['evidence']}" + (
+                "" if rule_result == rev["outcome"] else f" (rule: {rule_basis})")
+        else:
+            result, outcome_basis = outcome(text, level)
         if result is None:
             refuse(key, outcome_basis)
             continue
-        codes, topic_basis = topics(text, taxonomy)
+        if rev and "guidelines" in rev:
+            rule_codes, rule_basis = topics(text, taxonomy)
+            codes, topic_basis = rev["guidelines"], f"{reviewed_note}: {rev['evidence']}" + (
+                "" if rule_codes == rev["guidelines"] else f" (rule: {rule_basis})")
+        else:
+            codes, topic_basis = topics(text, taxonomy)
         if not codes:  # topics are part of the document ID and file name; never guess them
             refuse(key, f"topics not settled: {topic_basis}")
             continue
-        ruling = appeal_ruling(text) if level.startswith("a") else {}
+        if rev and "appeal" in rev:
+            ruling = {"disposition": rev["appeal"]["disposition"], "reviewed_outcome": rev["appeal"]["reviewed_outcome"],
+                      "appealed_by": rev["appeal"].get("appealed_by"), "evidence": f"{reviewed_note}: {rev['evidence']}"}
+        else:
+            ruling = appeal_ruling(text) if level.startswith("a") else {}
+        if level.startswith("a") and (not ruling or ruling.get("problem")):
+            refuse(key, (ruling or {}).get("problem", "no Board ruling read"))
+            continue
         group_name = ERA_FOLDERS[era_result["sead4_era"]]
         eligible = group_name == "POST_SEAD_4" and level.startswith("h") and result in ("approved", "denied") and bool(codes)
         stem = f"{case_id}.{level}_{result}" + "".join(f"_{code}" for code in codes)
@@ -861,6 +941,8 @@ def build_plan(library: Path, run_dir: Path, not_held: Path, out_dir: Path,
                     "current_group": group_name, "outcome": result, "guidelines": codes,
                     "answer_eligible": eligible, "reviewed_by": REVIEWER, "reviewed_utc": reviewed_utc,
                     "metadata_basis": basis,
+                    **({"human_review": {"reviewed_by": rev["reviewed_by"], "reviewed_utc": rev["reviewed_utc"],
+                                         "fields": rev["fields"], "evidence": rev["evidence"]}} if rev else {}),
                     **({"appeal_disposition": ruling["disposition"], "appealed_by": ruling["appealed_by"],
                         "reviewed_decision": {"outcome": ruling["reviewed_outcome"]}} if ruling else {}),
                 },
@@ -915,6 +997,8 @@ def build_plan(library: Path, run_dir: Path, not_held: Path, out_dir: Path,
                "library_root": str(library), "reviewer": REVIEWER, "selection":
                {"group": group, "era": era, "limit": limit, "pilot": pilot},
                "counts": dict(sorted(counts.items())), "library_written": False,
+               **({"reviewed": {"file": str(reviewed), "rows": len(reviews), "used": sorted(used_reviews),
+                                "not_in_run": sorted(set(reviews) - used_reviews)}} if reviewed else {}),
                "publish_gate": PUBLISH_GATE}
     write_json(out_dir / "summary.json", summary)
     return summary

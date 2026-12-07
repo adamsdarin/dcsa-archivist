@@ -54,6 +54,8 @@ def parser() -> argparse.ArgumentParser:
     bulk.add_argument("--limit", type=int, help="Stop after this many planned decisions")
     bulk.add_argument("--pilot", type=int, help="Plan a spread sample of this many decisions")
     bulk.add_argument("--pdftotext", help="Path to pdftotext if it is not on PATH")
+    bulk.add_argument("--reviewed", type=Path, help="JSON lines of reviewed values for decisions the rules hold back "
+                      "(case_key, reviewed_by, reviewed_utc, evidence, and the fields settled)")
     voi = commands.add_parser("voi-intake-plan",
                               help="Build the reviewed intake plan for a Voice of Industry issue from a Librarian "
                                    "quarantine package; writes only --out, never the library")
@@ -203,7 +205,8 @@ def main() -> int:
             from .doha_bulk import build_plan, pdftotext_extractor
             summary = build_plan(library_root, args.run.resolve(), args.not_held.resolve(), args.out.resolve(),
                                  pdftotext_extractor(args.pdftotext), group=args.group, era=args.era,
-                                 limit=args.limit, pilot=args.pilot)
+                                 limit=args.limit, pilot=args.pilot,
+                                 reviewed=args.reviewed.resolve() if args.reviewed else None)
             print(json.dumps(summary, indent=2))
             return 0 if summary["counts"].get("planned") else 2
         if args.command == "voi-intake-plan":
