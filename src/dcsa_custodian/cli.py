@@ -10,6 +10,7 @@ from .common import iter_jsonl, read_json, resolve_library_root, write_json
 from .evals import evaluate_candidate
 from .pipeline import audit_output, doctor_result, events_result, run_release
 from .release import approve_candidate, build_candidate, publish_candidate, validate_candidate
+from . import retention
 from .semantic import semantic_search
 from .wiki import build_graph, lint_report
 from .events import CONSUMERS, acknowledge, acknowledgment_states
@@ -152,6 +153,14 @@ def parser() -> argparse.ArgumentParser:
     publish.add_argument("--release-id", required=True)
     publish.add_argument("--dry-run", action="store_true", help="Stage and show publication changes without modifying the library")
     commands.add_parser("status")
+    prune = commands.add_parser(
+        "prune", help="Remove what the state directory no longer needs: older candidates' built artifacts (reports and "
+                      "receipts stay), rollback snapshots beyond the newest few, staging of builds that ended, superseded "
+                      "consumer packets. A dry run unless --apply")
+    prune.add_argument("--library-root")
+    prune.add_argument("--apply", action="store_true", help="Remove what the plan lists; without it nothing is removed")
+    prune.add_argument("--rollback-keep", type=int, help="Rollback snapshots to keep (default retention.rollback_keep, 3)")
+    prune.add_argument("--grace-hours", type=float, help="Leave anything written this recently (default retention.grace_hours, 6)")
     events = commands.add_parser("events", help="Recover and list pending verified release handoffs")
     events.add_argument("--library-root", required=True)
     events.add_argument("--consumer", choices=CONSUMERS, required=True)
@@ -292,8 +301,22 @@ def main() -> int:
             return 0
         if args.command == "publish":
             result = publish_candidate(PROJECT_ROOT, library_root, config, _release_dir(config, args.release_id), dry_run=args.dry_run)
+            if not args.dry_run:
+                # The state directory keeps only what is in flight; never fails the publication.
+                result["prune"] = retention.after_publication(PROJECT_ROOT, config, library_root)
             print(json.dumps(result, indent=2))
             return 0
+        if args.command == "prune":
+            if args.rollback_keep is not None or args.grace_hours is not None:
+                chosen = dict(config.get("retention") or {})
+                if args.rollback_keep is not None:
+                    chosen["rollback_keep"] = args.rollback_keep
+                if args.grace_hours is not None:
+                    chosen["grace_hours"] = args.grace_hours
+                config = {**config, "retention": chosen}
+            result = retention.prune(PROJECT_ROOT, config, library_root, apply_changes=args.apply)
+            print(json.dumps(result, indent=2))
+            return 2 if (result.get("result") or {}).get("left") else 0
         if args.command == "events":
             result = events_result(PROJECT_ROOT, config, library_root, args.consumer, lambda identity: _release_dir(config, identity))
             if args.output:
@@ -341,7 +364,8 @@ def main() -> int:
             releases = []
             for path in sorted(releases_root.glob("*")) if releases_root.exists() else []:
                 if path.is_dir():
-                    releases.append({"release_id": path.name, "valid": (path / "VALIDATION.json").is_file() and read_json(path / "VALIDATION.json").get("valid"), "approved": (path / "APPROVAL.json").is_file()})
+                    releases.append({"release_id": path.name, "valid": (path / "VALIDATION.json").is_file() and read_json(path / "VALIDATION.json").get("valid"), "approved": (path / "APPROVAL.json").is_file(),
+                                     "pruned": (path / retention.PRUNED).is_file()})
             pointer_path = library_root / "ROBOT_READABLE_DIRECTORY/STATE/CURRENT_CUSTODIAN_RELEASE.json"
             print(json.dumps({"releases": releases, "published": read_json(pointer_path) if pointer_path.is_file() else None,
                               "consumer_acknowledgments": acknowledgment_states(PROJECT_ROOT, config, library_root)}, indent=2))

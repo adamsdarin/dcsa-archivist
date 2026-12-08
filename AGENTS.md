@@ -11,6 +11,7 @@ This project is the model-agnostic archival and release framework for the adjace
 7. Do not infer currency, supersession, applicability, or binding status from filename similarity. Mark unresolved facts for review.
 8. Publishing is autonomous: once validation and retrieval evaluation pass with no publication blockers, the pipeline auto-approves (recorded in `APPROVAL.json` as `approved_by: autonomous-pipeline`) and publishes, creating a rollback snapshot and updating production pointers. A human may still run `approve` manually beforehand to record a reviewed approval instead, but it is optional, not required.
 9. Never delete a production source during automated publication. Quarantine or deprecate through metadata and retain rollback information.
+10. The state directory holds only what is in flight (owner, 2026-12-07). After a verified publication `prune` keeps the current release and any candidate built on it, every release's `reports/` and receipts, the newest `retention.rollback_keep` rollback snapshots (default 3, never fewer than 1), the newest packet of each consumer, and anything a running build owns; it removes the rest. It never touches the library. See `docs/INTAKE-AND-EVENTS.md`, "Retention".
 
 
 ## Agent routing
