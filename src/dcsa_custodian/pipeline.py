@@ -3,7 +3,11 @@
 The steps, their order, their gates and their exit codes are the documented ones:
 
     audit --deep, [voi-intake-plan], build-candidate --deep, validate, evaluate,
-    publish --dry-run, publish, doctor, events (dcsa-compare, fso-guidance-watch)
+    publish --dry-run, publish, doctor, events (dcsa-compare, fso-guidance-watch,
+    fsotools-policy-watch), prune
+
+``prune`` (retention.py) removes what the state directory no longer needs once the
+publication is verified and the consumer packets are written; it never fails the run.
 
 Each step calls the same function the single command calls. The sequence stops at the
 first step whose single command would have exited non-zero, with that exit code, and
@@ -29,6 +33,7 @@ from .common import read_json, utc_now, write_json
 from .evals import evaluate_candidate
 from .events import CONSUMERS, acknowledgment_states, comparison_report, pending_events, reconcile_event
 from . import release as releases
+from . import retention
 
 # The failures every single command reports as "ERROR: ..." with exit code 2 (cli.main).
 FAILURES = (OSError, ValueError, KeyError, json.JSONDecodeError, RuntimeError, PermissionError)
@@ -195,6 +200,11 @@ def run_release(project_root: Path, config: dict[str, Any], library_root: Path, 
                 return 0, summary
             return run_events
 
+        def prune() -> tuple[int, dict[str, Any]]:
+            # Last, once the packets are written: the state directory keeps only what is in
+            # flight (retention.py). It never fails the run; the library is already published.
+            return 0, retention.after_publication(project_root, config, library_root)
+
         sequence: list[tuple[str, Callable[[], tuple[int, dict[str, Any]]]]] = [("audit --deep", audit)]
         if package is not None:
             sequence.append(("voi-intake-plan", plan))
@@ -203,6 +213,7 @@ def run_release(project_root: Path, config: dict[str, Any], library_root: Path, 
         if not stop_before_publish:
             sequence += [("publish", publish), ("doctor", doctor)]
             sequence += [(f"events --consumer {consumer}", events(consumer)) for consumer in CONSUMERS]
+            sequence.append(("prune", prune))
         for name, action in sequence:
             code = step(name, action)
             if code:

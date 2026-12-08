@@ -461,7 +461,7 @@ class DohaComputedOnceTests(unittest.TestCase):
 class OneCommandTests(gaps.Base):
     STEPS = ["audit --deep", "build-candidate --deep", "validate", "evaluate", "change set against the plan",
              "publish --dry-run", "publish", "doctor", "events --consumer dcsa-compare", "events --consumer fso-guidance-watch",
-             "events --consumer fsotools-policy-watch"]
+             "events --consumer fsotools-policy-watch", "prune"]
 
     def one_command(self, *arguments: str) -> tuple[int, dict]:
         # the fixture's project folder stands in for the repository (its decisions and golden queries)
@@ -484,6 +484,10 @@ class OneCommandTests(gaps.Base):
         self.assertEqual(run["status"], "published")
         steps = {step["step"]: step for step in run["steps"]}
         self.assertEqual(steps["build-candidate --deep"]["staging"]["mode"], "hard_link")
+        self.assertIn("swept_stale_staging", steps["build-candidate --deep"]["staging"])
+        # The run ends by pruning the state directory, and that step reports no problem.
+        self.assertNotIn("error", steps["prune"])
+        self.assertEqual(steps["prune"]["left"], [])
         self.assertIsNotNone(steps["validate"]["reused"])  # the build validated these same bytes
         self.assertIsNotNone(steps["publish --dry-run"]["validation"]["reused"])
         self.assertEqual(steps["change set against the plan"]["matches"], True)
