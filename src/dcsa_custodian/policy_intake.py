@@ -47,6 +47,11 @@ TAXONOMY: dict[str, dict[str, Any]] = {
                             "folder": "INSIDER_THREAT/NCSC"},
     "dcsa-niss-isls": {"kind": "policy_document", "collection_id": "isl_current", "domain": "industrial_security", "authority_tier": 3,
                        "folder": "INDUSTRIAL_SECURITY/INDUSTRIAL_SECURITY_LETTERS_ISL/CURRENT"},
+    # The rest of DCSA's NISP Resources page (owner, 2026-12-13): job aids, forms, handbooks, NAO
+    # guidance and memos DCSA posts there. The Librarian leaves the ISLs on that page to
+    # dcsa-niss-isls, so nothing here is filed as an ISL. Operational guidance from the CSA.
+    "dcsa-nisp-resources": {"kind": "policy_document", "collection_id": "nisp_tools", "domain": "industrial_security", "authority_tier": 4,
+                            "folder": "INDUSTRIAL_SECURITY/TOOLS/NISP_TOOLS_AND_RESOURCES"},
     "dcsa-ncso": {"kind": "policy_document", "collection_id": "nisp_cybersecurity", "domain": "information_and_cybersecurity", "authority_tier": 4,
                   "folder": "INFORMATION_AND_CYBERSECURITY/NISP_CYBERSECURITY"},
     "dcsa-personnel-vetting": {"kind": "policy_document", "collection_id": "personnel_vetting_guidance", "domain": "personnel_vetting", "authority_tier": 4,
