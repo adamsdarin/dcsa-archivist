@@ -138,8 +138,7 @@ the rule; every other field, the hash, text-layer, double-posting and ID checks 
 The record carries `doha_review.human_review` (who, when, which fields, evidence) and the
 metadata basis notes the rule's reading where it differs. The summary lists rows used and
 rows whose decision was not in the run. First used for the 11 held out of
-`doha-new-20261103` (`Documents\doha-plans
-eviewed\held11-20261207.jsonl`).
+`doha-new-20261103` (`Documents\doha-plans\reviewed\held11-20261207.jsonl`).
 
 ### What a decision's topics are (owner decision 2026-09-27)
 
