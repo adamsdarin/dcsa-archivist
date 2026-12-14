@@ -625,3 +625,54 @@ class ReviewV9WordingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DohaReviewedValuesTests(unittest.TestCase):
+    """Reviewed values settle what the rules hold back, and the record says who settled what."""
+
+    setUp, add, extract, build = DohaBulkTests.setUp, DohaBulkTests.add, DohaBulkTests.extract, DohaBulkTests.build
+
+    def review(self, rows: list[dict]) -> Path:
+        path = self.out.parent / "reviewed.jsonl"
+        write_jsonl(path, [{"reviewed_by": "owner", "reviewed_utc": "2026-12-07T00:00:00Z",
+                            "evidence": "read the full decision", **row} for row in rows])
+        return path
+
+    def test_reviewed_fields_settle_held_decisions_and_are_recorded(self) -> None:
+        self.add("21-00006.a1", appeal("21-00006", "02/02/2022", "Guideline F", "The Board says nothing usable."))
+        path = self.review([
+            {"case_key": "20-00002.h1", "outcome": "denied"},
+            {"case_key": "20-00003.h1", "identity": "caption typo; the listing, file name and CASENO name 20-00003"},
+            {"case_key": "21-00006.a1", "outcome": "denied",
+             "appeal": {"disposition": "affirmed", "reviewed_outcome": "denied", "appealed_by": "Applicant"}},
+            {"case_key": "99-99999.h1", "outcome": "denied"}])
+        summary = self.build(reviewed=path)
+        reasons = {row["case_key"] for _, row in iter_jsonl(self.out / "exceptions.jsonl")}
+        self.assertFalse({"20-00002.h1", "20-00003.h1", "21-00006.a1"} & reasons)
+        self.assertEqual(summary["reviewed"]["not_in_run"], ["99-99999.h1"])
+        records = {item["record"]["doha_review"]["case_id"]: item["record"]["doha_review"]
+                   for item in read_json(self.out / "intake-plan.json")["items"]}
+        self.assertEqual(records["20-00002"]["outcome"], "denied")
+        self.assertEqual(records["20-00002"]["human_review"]["fields"], ["outcome"])
+        self.assertIn("reviewed by owner", records["20-00003"]["metadata_basis"])
+        self.assertEqual((records["21-00006"]["appeal_disposition"], records["21-00006"]["appealed_by"]),
+                         ("affirmed", "Applicant"))
+        self.assertNotIn("human_review", records["19-01234"])
+
+    def test_reviewed_guidelines_and_date_take_precedence(self) -> None:
+        path = self.review([{"case_key": "19-01234.h1", "guidelines": ["F", "B"], "decision_date": "2020-01-20"}])
+        self.build(reviewed=path)
+        record = next(item["record"] for item in read_json(self.out / "intake-plan.json")["items"]
+                      if item["record"]["doha_review"]["case_id"] == "19-01234")
+        self.assertEqual(record["doha_review"]["guidelines"], ["B", "F"])
+        self.assertEqual(record["doha_review"]["decision_date"], "2020-01-20")
+        self.assertTrue(record["document_id"].endswith("h1_denied_b_f"))
+
+    def test_a_reviewed_row_must_name_its_evidence_and_valid_values(self) -> None:
+        for bad in ({"case_key": "19-01234.h1", "evidence": "", "outcome": "denied"},
+                    {"case_key": "19-01234.h1", "outcome": "remanded"},
+                    {"case_key": "19-01234.h1", "guidelines": ["Z"]},
+                    {"case_key": "19-01234.h1"},
+                    {"case_key": "19-01234.h1", "appeal": {"disposition": "affirmed", "reviewed_outcome": "denied"}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.build(reviewed=self.review([bad]))

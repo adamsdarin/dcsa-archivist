@@ -125,6 +125,21 @@ asks no DOHA questions. Accuracy is therefore measured, not assumed (`doha_quali
    check; the only decision DOHA lists that the library should lack is 06-25928.h1, which
    DOHA publishes as a digest only.
 
+### Reviewed values for held-back decisions (2026-12-07)
+
+A decision the rules except on every run (a findings letter that contradicts the SOR, a
+caption typo, a stated date before the record closed, an order wording the rules do not
+read) is settled by a person, not by loosening a rule. `doha-intake-plan --reviewed
+<file.jsonl>` takes one row per decision: `case_key`, `reviewed_by`, `reviewed_utc`,
+`evidence`, and only the fields the reviewer settled: `identity` (why the text is this
+decision), `decision_date`, `outcome`, `guidelines`, and for an appeal `appeal`
+(`disposition`, `reviewed_outcome`, `appealed_by`). A reviewed field takes precedence over
+the rule; every other field, the hash, text-layer, double-posting and ID checks still run.
+The record carries `doha_review.human_review` (who, when, which fields, evidence) and the
+metadata basis notes the rule's reading where it differs. The summary lists rows used and
+rows whose decision was not in the run. First used for the 11 held out of
+`doha-new-20261103` (`Documents\doha-plans\reviewed\held11-20261207.jsonl`).
+
 ### What a decision's topics are (owner decision 2026-09-27)
 
 Topics are every guideline the case put in issue — all the guidelines the SOR alleged —
