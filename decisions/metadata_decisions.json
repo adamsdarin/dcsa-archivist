@@ -5323,16 +5323,29 @@
     {
       "source_document_id": "dcsa-job_aids-sf328-18b",
       "robot_text_path": "ROBOT_READABLE_DIRECTORY/TEXT/INDUSTRIAL_SECURITY/TOOLS/DCSA_ISSUED_JOB_AIDS/SF328-18b.txt",
-      "decision": "verified_current",
-      "verified_utc": "2026-09-06T20:25:35Z",
-      "verified_by": "dcsa-archivist-final-currency-certify (Darin re-downloaded from the confirmed source URL today)",
+      "decision": "superseded",
+      "verified_utc": "2026-12-15T13:39:36Z",
+      "verified_by": "dcsa-archivist Evidence Reviewer (Claude) under Darin Adams authorization 2026-12-15 (Policy watch decision nisp-resources-sf328-aug-2026: \"Close and do both\")",
       "evidence": [
         {
-          "url": "https://www.dcsa.mil/Portals/128/Documents/CTP/tools/SF328-18b.pdf",
-          "observation": "Darin downloaded a fresh copy directly from this URL on 2026-09-06; sha256-verified byte-identical to the file already in the library, confirming the library's copy is the current published version."
+          "url": "https://www.dcsa.mil/Portals/128/Documents/CTP/FOCI/sf-328%20(Aug%202026).pdf",
+          "observation": "The current edition, STANDARD FORM 328 (REV. 7/2026), held as dcsa-forms-sf-328_aug_2026 (SHA-256 6ba83c447c0f926caa1eb9be09058f180f6adf27ed72f6f148d64908bb68a3ab), prints 'PREVIOUS EDITION IS OBSOLETE.' Fetched again 2026-12-15 with the Librarian's client: byte-identical to the held file."
+        },
+        {
+          "url": "https://www.dcsa.mil/Industrial-Security/National-Industrial-Security-Program-Oversight/NISP-Tools-Resources/NISP-Resources/",
+          "observation": "DCSA's NISP Resources page now links 'sf-328 (Aug 2026).pdf' in place of SF328-18b.pdf (Librarian run 20261215T110640Z, source dcsa-nisp-resources: one new address, one removed)."
+        },
+        {
+          "url": "https://www.gsa.gov/forms-library",
+          "observation": "GSA, publisher of the Standard Forms, lists SF 328 as SF328-26a.pdf (https://www.gsa.gov/system/files/2026-07/SF328-26a.pdf), byte-identical to the held REV. 7/2026 file (fetched 2026-12-15)."
         }
       ],
-      "note": "Certified current via a fresh byte-identical re-download from the confirmed original source."
+      "superseded_by": "dcsa-forms-sf-328_aug_2026",
+      "supersession_label": "explicit",
+      "note": "STANDARD FORM 328 (REV. 11/2018), whose face gives its OMB approval as expiring April 30, 2024. Superseded by the REV. 7/2026 edition (dcsa-forms-sf-328_aug_2026), which states that the previous edition is obsolete. Replaces the 2026-09-06 verified_current decision, which rested on a byte-identical re-download from DCSA's tools folder: that showed the file was still posted, not that it was the current edition. Retained for historical reference; not deleted.",
+      "source_url": "https://www.dcsa.mil/Portals/128/Documents/CTP/tools/SF328-18b.pdf",
+      "source_sha256": "9bdd0f90038221493fdc4c19cba848a9bc66e632ad423716260b6277a34259ab",
+      "provenance_note": "Official URL from Librarian run 20261001T140433Z byte match (checked 2026-10-01T14:04:55Z, source dcsa-nisp-tools)."
     },
     {
       "source_document_id": "dcsa-industrial_security-cci_briefing",
