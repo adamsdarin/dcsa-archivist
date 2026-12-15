@@ -4758,12 +4758,43 @@
         {
           "url": "https://www.gsa.gov/cdnstatic/SF901-18a.pdf",
           "observation": "Content is identical (checked the robot-text opening) to FORM_CUI_SF901-18a-CUI-Cover-SheetU.txt, the current GSA SF-901 (11-2018) edition, just stored under a differently-named corpus path."
+        },
+        {
+          "url": "https://www.gsa.gov/reference/forms/controlled-unclassified-information-cui-coversheet-1",
+          "observation": "GSA's forms library lists SF901 with Current Revision Date 11/2018 (page last updated Dec 14, 2018; OF 901 is listed as obsolete, replaced by SF 901). Its file https://www.gsa.gov/system/files/SF901-18a.pdf, fetched 2026-12-15 with the Librarian's client, is byte-identical to this record (SHA-256 26f2edc6526602fb7d8a2549cc3bf195d4a922e8614918fc20aebaf90ee394e1, 590,675 bytes)."
+        },
+        {
+          "url": "https://www.dcsa.mil/Portals/128/Documents/CTP/CUI/SF901-18a%20CUI%20Cover%20Sheet.pdf",
+          "observation": "DCSA's CUI Resources page links this file (Librarian source dcsa-cui-resources); fetched 2026-12-15 with the Librarian's client, byte-identical to GSA's file and to this record."
         }
       ],
       "note": "Duplicate copy (different path, same content) of the current SF-901 (11-2018); reusing that evidence.",
       "effective_date": "2018-11-01",
       "verified_utc": "2026-09-01T17:05:00Z",
-      "verified_by": "Claude source review for Darin"
+      "verified_by": "Claude source review for Darin",
+      "source_url": "https://www.gsa.gov/system/files/SF901-18a.pdf",
+      "source_sha256": "26f2edc6526602fb7d8a2549cc3bf195d4a922e8614918fc20aebaf90ee394e1",
+      "provenance_note": "Official URL attached 2026-12-15 from a fetch with the Librarian's client at 2026-12-15T13:28:13Z (byte match); lifecycle decision unchanged. DCSA serves the same bytes at https://www.dcsa.mil/Portals/128/Documents/CTP/CUI/SF901-18a%20CUI%20Cover%20Sheet.pdf."
+    },
+    {
+      "source_document_id": "dcsa-cui-dodcui-download-sf901-18a-cui-cover-sheet",
+      "robot_text_path": "ROBOT_READABLE_DIRECTORY/TEXT/INFORMATION_AND_CYBERSECURITY/CUI/SF901-18a CUI Cover Sheet.txt",
+      "decision": "provenance",
+      "source_url": "https://www.dodcui.mil/Portals/109/Documents/Desktop%20Aid%20Docs/SF901-18a%20(CUI%20Cover%20Sheet).pdf",
+      "source_sha256": "9af9844379ada6c43feb15b0facca39cdd34ab391d6742df901f15017f4d641a",
+      "verified_utc": "2026-12-15T14:36:30Z",
+      "verified_by": "dcsa-archivist Evidence Reviewer (Claude) under Darin Adams authorization 2026-12-15 (Librarian provenance mismatch on SF 901: \"Option A: record both\")",
+      "evidence": [
+        {
+          "url": "https://www.dodcui.mil/Portals/109/Documents/Desktop%20Aid%20Docs/SF901-18a%20(CUI%20Cover%20Sheet).pdf",
+          "observation": "The DoD CUI Program serves this file: HTTP 200, application/pdf, 597,624 bytes, Last-Modified 2020-09-29, SHA-256 9af9844379ada6c43feb15b0facca39cdd34ab391d6742df901f15017f4d641a, equal to the retained file. Checked in a browser (in-page fetch and SHA-256) on 2026-12-15, because dodcui.mil refuses the Librarian's client (HTTP 403)."
+        },
+        {
+          "url": "https://www.gsa.gov/system/files/SF901-18a.pdf",
+          "observation": "The same edition, Standard Form 901 (11-18), as GSA publishes it. This DoD copy was re-saved 2020-09-29 and adds a 'Controlled by / CUI Category(ies) / LDC or Distribution Statement / POC' block inside the form's white box; GSA's and DCSA's copy (held as dcsa-forms-form-sf901-cui-cover-sheet) does not have it."
+        }
+      ],
+      "note": "Provenance only; lifecycle and currency are unchanged. Records where this DoD-tailored copy comes from, so the Librarian stops comparing DCSA's plain SF 901 link with it by file name (bytes_differ on every scan since 2026-10-01). Not a different edition and not superseded."
     },
     {
       "source_document_id": "dcsa-forms-form-dd2875-industry-saar",
