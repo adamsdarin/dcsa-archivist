@@ -1308,16 +1308,22 @@
     {
       "source_document_id": "dcsa-cui-aid-cui-101-version-2u",
       "robot_text_path": "ROBOT_READABLE_DIRECTORY/TEXT/INFORMATION_AND_CYBERSECURITY/CUI/CUI 101 - What Is CUI.txt",
-      "decision": "verified_current",
-      "verified_utc": "2026-09-01T12:25:00Z",
-      "verified_by": "Claude source review for Darin",
+      "decision": "superseded",
+      "verified_utc": "2026-12-21T17:00:00Z",
+      "verified_by": "dcsa-archivist Evidence Reviewer (Claude) at the owner's decision in chat 2026-12-21",
       "evidence": [
         {
-          "url": "https://www.dcsa.mil/Industrial-Security/Controlled-Unclassified-Information-CUI/Resources/",
-          "observation": "\"DCSA CUI 101\" linked to .../CTP/CUI/DCSA%20CUI%20101%20Version%202U.pdf under Resources for Industry."
+          "url": "https://www.dcsa.mil/Portals/161/Documents/CTP/CUI/DCSA_CUI_101_Version%202_26-12-03.pdf",
+          "observation": "DCSA-published 'Controlled Unclassified Information (CUI) 101', Version 2.0, 'Last updated: December 2026' (the held copy prints 'Last updated: September 2023'); retrieved by the Librarian 2026-12-21T11:07:22Z, sha256 4ecee0e5...d6ae."
+        },
+        {
+          "url": "https://www.dcsa.mil/Industrial-Security/Controlled-Unclassified-Information-CUI/Controlled-Unclassified-Information-CUI-Resources/",
+          "observation": "As the Librarian read DCSA's CUI Resources listing on 2026-12-21 (run 20261221T110722Z, source dcsa-cui-resources), 'DCSA CUI 101' links only to the December 2026 file; the Version 2U file is no longer among the listed documents."
         }
       ],
-      "note": "Live on DCSA's current CUI Resources page at Version 2U, matching the library copy."
+      "superseded_by": "dcsa-cui-dcsa-cui-101",
+      "supersession_label": "inferred_pending_review",
+      "note": "September 2023 printing of DCSA CUI 101, superseded by the December 2026 printing (dcsa-cui-dcsa-cui-101, release policy-nisp-20261221-cui-101). This replaces the 2026-09-01 verified_current decision, which rested on the Version 2U file being the one DCSA's CUI Resources page linked. Supersession label: inferred_pending_review - DCSA replaced the link on its listing but no source states that the new printing supersedes the old. A comparison of the two found six differences of wording, an address and the print date. Retained for historical reference; not deleted."
     },
     {
       "source_document_id": "dcsa-cui-aid-cui-contractual-considerations-for-industry-version-1",
