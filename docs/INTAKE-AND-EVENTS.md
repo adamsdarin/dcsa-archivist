@@ -193,7 +193,9 @@ python custodian.py --config "<config.json>" release --library-root "<library>" 
   listed title's words and, beside the number, the listed edition (`DD FORM 254, APR 2026`,
   `STANDARD FORM 312 (REV. 12/2023)`); with no edition listed (OPM) the one edition the form
   prints names it; a GAO or IG report must state the report number its file name carries; anything else
-  must state the identifiers its title names, or most of the title's words. Any mismatch
+  must state the identifiers its title names, or most of the title's words. A title with fewer than
+  three long words (`DCSA CUI 101`) must have three distinct words, each printed on pages 1-3 as
+  a word of its own. Any mismatch
   stops the command and no plan is written.
 - **What it refuses.** A web-page memo (not a PDF), pages without embedded text, a title
   too short to check, bytes the library already holds. Those need a reviewer's plan in the

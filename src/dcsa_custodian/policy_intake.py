@@ -172,6 +172,11 @@ def _significant(text: str) -> list[str]:
     return [word for word in re.findall(r"[a-z0-9]+", text.casefold()) if len(word) >= 4 and word not in STOP]
 
 
+def _title_words(text: str) -> list[str]:
+    """Every distinct word of a title, short ones included ("cui", "101"); single characters and stop words are not words to check."""
+    return sorted({word for word in re.findall(r"[a-z0-9]+", text.casefold()) if len(word) >= 2 and word not in STOP})
+
+
 def _dod_identity(listing: dict[str, Any], pages: list[str]) -> dict[str, Any]:
     number = str(listing.get("number") or "")
     text = flat(" ".join(pages[:2]))
@@ -307,9 +312,18 @@ def _claimed_identity(package: dict[str, Any], pages: list[str], number: str | N
         evidence.append(f"pages 1-3 state {identifier}")
     words = sorted(set(_significant(claim)))
     found = [word for word in words if word in text.casefold()]
-    if not identifiers:
-        if len(words) < 3:
+    if not identifiers and len(words) < 3:
+        # A title of short words ("DCSA CUI 101": an acronym and a number, owner 2026-12-21) has too few long
+        # words for the share test below, so it is held to a stricter one: at least three distinct words,
+        # every one of them printed on pages 1-3 as a word of its own, not inside another.
+        short = _title_words(claim)
+        if len(short) < 3:
             raise ValueError(f"the listing's title {claim!r} is too short to check against the document; write its plan by hand")
+        missing = [word for word in short if not re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", text.casefold())]
+        if missing:
+            raise ValueError(f"pages 1-3 do not print {', '.join(missing)} of the listing's short title {claim!r}")
+        evidence.append(f"every word of the short listing title ({', '.join(short)}) is printed as a word on pages 1-3")
+    elif not identifiers:
         if len(found) / len(words) < 0.6:
             raise ValueError(f"only {len(found)} of {len(words)} words of the listing's title {claim!r} appear on pages 1-3")
     evidence.append(f"{len(found)} of {len(words)} words of the listing title appear on pages 1-3")

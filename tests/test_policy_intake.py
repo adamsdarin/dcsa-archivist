@@ -145,6 +145,24 @@ class PolicyIntakeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too short"):
             self.plan(short, [["Fact sheet"]], "f")
 
+    def test_a_short_title_is_checked_word_for_word(self) -> None:
+        # Owner, 2026-12-21: DCSA lists its CUI 101 slides as "DCSA CUI 101"; one long word is too few for the share test.
+        claim = {"publisher_claim": "DCSA CUI 101"}
+        identity = identify("generic", claim, ["DCSA CUI Program", "CUI is a category of unclassified information.", "CUI 101 | Version 2.0"])
+        self.assertEqual(identity["stem"], "DCSA CUI 101")
+        self.assertIn("every word of the short listing title (101, cui, dcsa) is printed as a word on pages 1-3", identity["evidence"])
+        # A word inside another is not the word: 1010 is not 101, and "circuit" does not print CUI.
+        for pages, missing in ((["DCSA CUI Program", "Room 1010"], "101"), (["DCSA circuit 101"], "cui"), (["CUI 101"], "dcsa")):
+            with self.assertRaisesRegex(ValueError, f"do not print {missing} of the listing's short title"):
+                identify("generic", claim, pages)
+        # Two words are still too few, however short or long, and stop words do not count toward three.
+        for title in ("CUI 101", "Fact sheet", "The CUI Guide", "DoD CUI PDF"):
+            with self.assertRaisesRegex(ValueError, "too short"):
+                identify("generic", {"publisher_claim": title}, [title, "DCSA CUI 101 fact sheet guide"])
+        # A title with three long words still takes the share test, unchanged.
+        with self.assertRaisesRegex(ValueError, "only 1 of 3 words"):
+            identify("generic", {"publisher_claim": "Marking Controlled Information"}, ["Controlled", "something else"])
+
     def test_a_cmmc_document_is_filed_with_the_cmmc_rule_and_reaches_policy_watch(self) -> None:
         pages = [["Department of War", "Chief Information Officer", "CMMC Assessment Guide", "Level 2", "Version 2.13 | September 2024"],
                  ["Introduction", "This guide supports the conduct of CMMC Level 2 assessments by certified assessors."]]
