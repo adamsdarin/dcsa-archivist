@@ -97,7 +97,11 @@ TAXONOMY: dict[str, dict[str, Any]] = {
                        "folder": "INFORMATION_AND_CYBERSECURITY/DOD_CIO"},
     **{f"cdse-job-aids-{slug}": {"kind": "policy_document", "collection_id": "cdse_resources", "domain": "training_and_awareness",
                                  "authority_tier": 6, "folder": "TRAINING_AND_AWARENESS"}
-       for slug in ("industrial", "insider-threat", "cybersecurity")},
+       for slug in ("industrial", "insider-threat", "cybersecurity", "counterintelligence", "information", "personnel-vetting",
+                    "physical", "sap", "industrial-flyers")},
+    # CDSE's toolkit pages and annual reports (owner, 2026-12-18): the same kind of material, filed with the job aids.
+    **{source: {"kind": "policy_document", "collection_id": "cdse_resources", "domain": "training_and_awareness", "authority_tier": 6,
+                "folder": "TRAINING_AND_AWARENESS"} for source in ("cdse-toolkits", "cdse-annual-reports")},
     # OMB memoranda direct executive agencies, not contractors: context, as OPM's memos are.
     "omb-memoranda": {"kind": "policy_document", "collection_id": "omb_memos", "domain": "authorities", "authority_tier": 6,
                       "folder": "AUTHORITIES/OMB_MEMOS"},
@@ -474,6 +478,26 @@ def supersession_proposals(held: list[dict[str, Any]], record: dict[str, Any], i
     return proposals
 
 
+def held_file_with_bytes(library_root: Path, held: list[dict[str, Any]], sha256: str, size: int) -> str | None:
+    """The held record whose file is these bytes, for records whose catalog row states no hash.
+
+    Most rows carry no `source_sha256`, so the catalog alone cannot answer this (2026-12-24:
+    a job aid already held was added a second time). Only files of the same size are read.
+    """
+    for row in held:
+        if row.get("source_sha256") or not row.get("human_source_path"):
+            continue
+        path = library_root / norm(row["human_source_path"])
+        try:
+            if path.stat().st_size != size:
+                continue
+        except (FileNotFoundError, NotADirectoryError):
+            continue  # a row without its file is the audit's finding, not a match
+        if sha256_file(path) == sha256:
+            return str(row.get("document_id"))
+    return None
+
+
 def build_policy_plan(library_root: Path, package_path: Path, out: Path, independent: Callable[[Path], tuple[list[str], str]],
                       reviewed_by: str | None = None) -> dict[str, Any]:
     library_root, package_path, out = library_root.resolve(), package_path.resolve(), out.resolve()
@@ -534,6 +558,9 @@ def build_policy_plan(library_root: Path, package_path: Path, out: Path, indepen
     held_hashes = {str(row.get("source_sha256")) for row in held if row.get("source_sha256")}
     if source_sha256 in held_hashes:
         raise ValueError("the library already holds these exact bytes under another record")
+    same_file = held_file_with_bytes(library_root, held, source_sha256, source.stat().st_size)
+    if same_file:
+        raise ValueError(f"the library already holds these exact bytes under another record: {same_file}")
 
     other_pages, banner = independent(source)
     splits: list[dict[str, Any]] = []

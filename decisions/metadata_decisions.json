@@ -5484,6 +5484,22 @@
       "source_url": "https://www.esd.whs.mil/Portals/54/Documents/DD/issuances/dtm/DTM-24-004.PDF?ver=xjHWilUsiMyXVOt7kR3t_g%3d%3d",
       "source_sha256": "4cec8d2c90c864e3ca8adb9e4b912e3c5b533a8e3d5a4dfba93eda02b0d1a2ef",
       "note": "Lifecycle review: replaced the unverified 'active' status with currency_unresolved (current_or_verify), which keeps it out of controlling-answer retrieval and in the remediation queue until WHS posts an extension, cancellation or incorporation. Provenance from Librarian run 20260924T122142Z byte match."
+    },
+    {
+      "source_document_id": "dcsa-job_aids-security-incident-job-aid_1",
+      "robot_text_path": "ROBOT_READABLE_DIRECTORY/TEXT/INDUSTRIAL_SECURITY/TOOLS/DCSA_ISSUED_JOB_AIDS/Security Incident Job Aid April 2022.txt",
+      "decision": "superseded",
+      "verified_utc": "2026-12-24T20:40:00Z",
+      "verified_by": "dcsa-archivist Evidence Reviewer (Claude), at the owner's direction of 2026-12-24",
+      "evidence": [
+        {
+          "url": "https://www.cdse.edu/Portals/124/Documents/jobaids/industrial/security-incident-job-aid.pdf",
+          "observation": "CDSE serves the edition whose cover reads 'Updated 15 June 2026' (Librarian fetch 2026-12-24T19:48:43Z, SHA-256 c060547777759531...), byte-identical to the held dcsa-job_aids-aid-security-incident; the superseded record's cover reads 15 April 2022."
+        }
+      ],
+      "superseded_by": "dcsa-job_aids-aid-security-incident",
+      "supersession_label": "inferred_pending_review",
+      "note": "April 2022 edition of the CDSE Security Incident Job Aid, replaced by the edition updated 15 June 2026. The later edition has the same title and publisher; no source states the supersession in words. Retained for historical reference; not deleted."
     }
   ]
 }

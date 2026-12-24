@@ -82,6 +82,22 @@ class PolicyIntakeTests(unittest.TestCase):
         self.assertIn(record["robot_text_path"], stage_intake(self.library, staged, self.base / "plan/plan.json"))
         self.assertFalse((self.library / record["robot_text_path"]).exists(), "the library itself was only read")
 
+    def test_a_held_file_is_recognised_when_its_record_states_no_hash(self) -> None:
+        package = self.package(PSP_PAGES, "dod-issuances-dodi", PSP_LISTING["url"], PSP_LISTING, "520002p.pdf")
+        content = (self.quarantine / "520002p.pdf").read_bytes()
+        path = "HUMAN_READABLE_DIRECTORY/TOOLS/Another Name.pdf"
+        self.add_record({"document_id": "dcsa-job_aids-another-name", "collection_id": "job_aids", "title": "Another Name",
+                         "human_source_path": path, "robot_text_path": "ROBOT_READABLE_DIRECTORY/TEXT/TOOLS/Another Name.txt"})
+        self.plan(package, PSP_PAGES, "no-file")  # a record whose file is missing is no match
+        held = self.library / path
+        held.parent.mkdir(parents=True, exist_ok=True)
+        held.write_bytes(bytes([content[0] ^ 1]) + content[1:])
+        self.plan(package, PSP_PAGES, "same-size")  # the same size is not enough
+        held.write_bytes(content)
+        with self.assertRaisesRegex(ValueError, "exact bytes under another record: dcsa-job_aids-another-name"):
+            self.plan(package, PSP_PAGES, "same-bytes")
+        self.assertFalse((self.base / "same-bytes").exists())
+
     def test_the_document_must_say_what_the_listing_says(self) -> None:
         wrong_change = [[line.replace("Change 4", "Change 3") for line in PSP_PAGES[0]], PSP_PAGES[1]]
         with self.assertRaisesRegex(ValueError, "do not state Change 4"):

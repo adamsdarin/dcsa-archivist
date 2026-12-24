@@ -207,7 +207,8 @@ python custodian.py --config "<config.json>" release --library-root "<library>" 
   digits among them (a page footer across a cover title). The report names the page
   (`pages_with_the_same_characters`).
 - **What it refuses.** A web-page memo (not a PDF), pages without embedded text, a title
-  too short to check, bytes the library already holds. Those need a reviewer's plan in the
+  too short to check, bytes the library already holds (by the catalog's hash, or by the
+  held file itself where the record states none). Those need a reviewer's plan in the
   format at the top of this document.
 - **Authority** (`authority.py`). GAO and IG reports, NISPPAC material and Federal Register
   copies are `training_or_context`, not independently binding; OPM memos are context
