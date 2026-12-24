@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 from .common import iter_jsonl, norm, read_json, sha256_file, utc_now, write_json
 from .naming import check_collection_name
 from .release_contract import bounded_path
-from .voi_intake import EXTRACTOR, MIN_PAGE_AGREEMENT, PYPDF_VERSION, extract_pages, parity
+from .voi_intake import EXTRACTOR, MIN_PAGE_AGREEMENT, PYPDF_VERSION, _words, extract_pages, parity
 
 PLAN_NAME = "plan.json"
 REPORT_NAME = "extraction-report.json"
@@ -177,6 +177,72 @@ def _title_words(text: str) -> list[str]:
     return sorted({word for word in re.findall(r"[a-z0-9]+", text.casefold()) if len(word) >= 2 and word not in STOP})
 
 
+def _printed_word(word: str, text: str) -> str | None:
+    """How the text prints a title word: as itself, or as the same thing in another notation.
+
+    Only two other notations count (Policy watch, 2026-12-24, "FY26-Q4 QPR"): a fiscal year printed with its
+    century ("FY26", "FY2026"), and an acronym of three or more letters spelled out as consecutive capitalised
+    words with exactly its initials ("QPR", "Quarterly Progress Report").
+    """
+    def whole(value: str) -> bool:
+        return re.search(rf"(?<![a-z0-9]){re.escape(value)}(?![a-z0-9])", text.casefold()) is not None
+    if whole(word):
+        return word
+    year = re.fullmatch(r"fy(\d{2})", word)
+    if year and whole(f"fy20{year[1]}"):
+        return f"FY20{year[1]}"
+    if re.fullmatch(r"[a-z]{3,}", word):
+        spelled = re.search(r"(?<![A-Za-z0-9])" + " ".join(rf"{letter.upper()}[a-z]{{2,}}" for letter in word) + r"(?![A-Za-z0-9])", text)
+        if spelled:
+            return spelled[0]
+    return None
+
+
+def split_glued_numbers(page: str, independent: str) -> tuple[str, list[dict[str, str]]]:
+    """Put back the spaces the pinned extractor lost between a chart's values.
+
+    pypdf can print a row of data labels as one run of digits ("1211...3740" for 1 2 1 1 ... 37 40). Such a run is
+    split only where the independent extractor prints, side by side, separate numbers that spell exactly the same
+    digits, in the same or the opposite order. Only spaces are added: no digit comes from the other extractor. A run
+    it does not confirm, or could split in two ways, stays as it is and the parity check judges it.
+    """
+    numbers = [match[0] for match in re.finditer(r"\S+", independent)]
+    changes: list[dict[str, str]] = []
+
+    def split(match: re.Match[str]) -> str:
+        run, found = match[0], set()
+        if run in numbers:
+            return run
+        for order in (numbers, numbers[::-1]):
+            for start in range(len(order)):
+                joined, end = "", start
+                while end < len(order) and order[end].isdigit() and len(joined) < len(run):
+                    joined += order[end]
+                    end += 1
+                if joined == run and end - start >= 3:
+                    found.add(" ".join(order[start:end]))
+        if len(found) != 1:
+            return run
+        changes.append({"printed": run, "split": found.pop()})
+        return changes[-1]["split"]
+    return re.sub(r"(?<!\S)[0-9]{8,}(?!\S)", split, page), changes
+
+
+def same_characters(page: str, independent: str) -> bool:
+    """Whether the words two extractors disagree on are the same few characters, assembled differently.
+
+    Text printed over other text (a "Page 1 of 2" footer across a cover's "PERFORMANCE", performance.gov
+    2026-12-24) comes out interleaved from one extractor and whole from the other. That counts as agreement only
+    when what is left over on each side is exactly the same letters and digits, at most 40 of them, and holds no
+    number of two or more digits: a number put together wrongly is never excused here.
+    """
+    mine, theirs = _words(page), _words(independent)
+    left, right = list((mine - theirs).elements()), list((theirs - mine).elements())
+    if not left or any(word.isdigit() and len(word) > 1 for word in left + right):
+        return False
+    return sorted("".join(left)) == sorted("".join(right)) and len("".join(left)) <= 40
+
+
 def _dod_identity(listing: dict[str, Any], pages: list[str]) -> dict[str, Any]:
     number = str(listing.get("number") or "")
     text = flat(" ".join(pages[:2]))
@@ -319,10 +385,12 @@ def _claimed_identity(package: dict[str, Any], pages: list[str], number: str | N
         short = _title_words(claim)
         if len(short) < 3:
             raise ValueError(f"the listing's title {claim!r} is too short to check against the document; write its plan by hand")
-        missing = [word for word in short if not re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", text.casefold())]
+        printed = {word: _printed_word(word, text) for word in short}
+        missing = [word for word in short if printed[word] is None]
         if missing:
             raise ValueError(f"pages 1-3 do not print {', '.join(missing)} of the listing's short title {claim!r}")
         evidence.append(f"every word of the short listing title ({', '.join(short)}) is printed as a word on pages 1-3")
+        evidence += [f"{word!r} of the title is printed as {form!r}" for word, form in printed.items() if form != word]
     elif not identifiers:
         if len(found) / len(words) < 0.6:
             raise ValueError(f"only {len(found)} of {len(words)} words of the listing's title {claim!r} appear on pages 1-3")
@@ -355,7 +423,8 @@ def identify(kind: str, package: dict[str, Any], pages: list[str]) -> dict[str, 
     return _claimed_identity(package, pages)
 
 
-def robot_text(pages: list[str], stem: str, folder: str, source_sha256: str, tier: int, collection: str) -> str:
+def robot_text(pages: list[str], stem: str, folder: str, source_sha256: str, tier: int, collection: str,
+               splits: list[dict[str, Any]] | None = None) -> str:
     """The library's page-locator convention (a form feed, then `===== SOURCE PAGE n =====`)."""
     body = ["MACHINE-READABLE TEXT COPY", f"Source PDF: {stem}.pdf", f"Source path: HUMAN_READABLE_DIRECTORY/{folder}/{stem}.pdf",
             f"Source SHA-256: {source_sha256}",
@@ -363,6 +432,10 @@ def robot_text(pages: list[str], stem: str, folder: str, source_sha256: str, tie
             "Use: search, retrieval, and analysis aid. Consult the source PDF for authoritative visual formatting and any extraction ambiguity.",
             f"Source page count: {len(pages)}",
             f"Authority: Tier {tier} {collection}; {AUTHORITY_TEXT.get(tier, 'see the manifest')}.", ""]
+    if splits:
+        listed = ", ".join(str(number) for number in sorted({change["page"] for change in splits}))
+        body.insert(5, f"Spacing: on page {listed} the extraction ran a chart's numbers together; spaces were put back between them "
+                       "where a second extractor printed the same digits as separate numbers. No digit was changed.")
     for number, text in enumerate(pages, 1):
         body.extend(["\f", f"===== SOURCE PAGE {number} =====", "", text, ""])
     return "\n".join(body).rstrip() + "\n"
@@ -462,13 +535,23 @@ def build_policy_plan(library_root: Path, package_path: Path, out: Path, indepen
     if source_sha256 in held_hashes:
         raise ValueError("the library already holds these exact bytes under another record")
 
-    text = robot_text(pages, stem, folder, source_sha256, tier, collection)
     other_pages, banner = independent(source)
+    splits: list[dict[str, Any]] = []
+    if len(other_pages) == len(pages):
+        for number, other in enumerate(other_pages, 1):
+            pages[number - 1], changes = split_glued_numbers(pages[number - 1], other)
+            splits += [{"page": number, **change} for change in changes]
+    text = robot_text(pages, stem, folder, source_sha256, tier, collection, splits)
     check = parity(pages, text, other_pages)
+    overprinted = [number for number in check["pages_below_minimum"] if same_characters(pages[number - 1], other_pages[number - 1])]
+    if overprinted:
+        check["pages_with_the_same_characters"] = overprinted
+        check["pages_below_minimum"] = [number for number in check["pages_below_minimum"] if number not in overprinted]
+        check["passed"] = check["sections_match_pages"] and check["page_counts_agree"] and not check["pages_below_minimum"]
     report = {"schema_version": "1.0", "source": source.name, "source_sha256": source_sha256, "source_bytes": source.stat().st_size,
               "source_id": source_id, "kind": kind, "extractor": EXTRACTOR, "python": sys.version.split()[0], "pages": len(pages),
               "page_characters": [len(page) for page in pages], "identity": identity, "pdf_metadata": metadata,
-              "independent_extractor": banner, "parity": check, "robot_file": f"{stem}.txt"}
+              "independent_extractor": banner, "numbers_split": splits, "parity": check, "robot_file": f"{stem}.txt"}
     out.mkdir(parents=True, exist_ok=True)
     robot = out / f"{stem}.txt"
     robot.write_bytes(text.encode("utf-8"))
@@ -481,7 +564,8 @@ def build_policy_plan(library_root: Path, package_path: Path, out: Path, indepen
     shutil.copyfile(source, out / source.name)
     if sha256_file(out / source.name) != source_sha256:
         raise ValueError("the staged copy of the source does not match the package")
-    shares = [min(row["share_of_independent_words_present"], row["share_of_words_confirmed"]) for row in check["pages"]]
+    shares = [min(row["share_of_independent_words_present"], row["share_of_words_confirmed"]) for row in check["pages"]
+              if row["page"] not in overprinted] or [1.0]
     review = {
         "reviewed_by": reviewed_by or "dcsa-archivist policy-intake-plan (automated evidence checks)", "reviewed_utc": utc_now(),
         "identity": f"Read from the quarantined document and checked against the publisher's listing: {'; '.join(identity['evidence'])}. "
@@ -490,10 +574,13 @@ def build_policy_plan(library_root: Path, package_path: Path, out: Path, indepen
                       f"retrieved {package['retrieved_at']}, {package['mime_type']}. The quarantined bytes were rehashed: SHA-256 {source_sha256}, "
                       f"{source.stat().st_size} bytes, equal to the package. This command did not open the publisher's page.",
         "extraction": f"{EXTRACTOR} on all {len(pages)} pages; characters per page {report['page_characters']}; no page without embedded text. "
-                      f"Locators SOURCE PAGE 1-{len(pages)}. Robot text SHA-256 {report['robot_sha256']}, reproducible from the source bytes.",
+                      f"Locators SOURCE PAGE 1-{len(pages)}. Robot text SHA-256 {report['robot_sha256']}, reproducible from the source bytes."
+                      + (f" Spaces put back between numbers the extractor ran together (independent extractor's boundaries, same digits): {splits}." if splits else ""),
         "parity": f"Every SOURCE PAGE section equals its page's extraction ({len(pages)}/{len(pages)}). An independent extractor ({banner}) found "
                   f"the same page count and agrees on {min(shares):.1%} to {max(shares):.1%} of words per page, both directions (minimum "
-                  f"{MIN_PAGE_AGREEMENT:.0%}). Automated checks only: tables and figures were not read against the rendered pages.",
+                  f"{MIN_PAGE_AGREEMENT:.0%}). "
+                  + (f"On page(s) {overprinted}, where text is printed over text, it is below that and the two print exactly the same characters. " if overprinted else "")
+                  + "Automated checks only: tables and figures were not read against the rendered pages.",
         "taxonomy": f"Filed by the rule for Librarian source {source_id} (src/dcsa_custodian/policy_intake.py TAXONOMY): collection {collection}, "
                     f"domain {taxonomy['domain']}, authority tier {tier}. The document ID and both paths are unused in the library.",
         "lifecycle": "Recorded current_or_verify; no binding authority, rescission or supersession is inferred from the listing. "

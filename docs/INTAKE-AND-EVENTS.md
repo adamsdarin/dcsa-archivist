@@ -195,8 +195,17 @@ python custodian.py --config "<config.json>" release --library-root "<library>" 
   prints names it; a GAO or IG report must state the report number its file name carries; anything else
   must state the identifiers its title names, or most of the title's words. A title with fewer than
   three long words (`DCSA CUI 101`) must have three distinct words, each printed on pages 1-3 as
-  a word of its own. Any mismatch
+  a word of its own; `FY26` may be printed `FY2026`, and an acronym spelled out in capitalised words
+  (`QPR`, `Quarterly Progress Report`). Any mismatch
   stops the command and no plan is written.
+- **Numbers run together.** When pypdf prints a chart's values as one run of digits and
+  `pdftotext` prints the same digits as separate numbers, spaces are put back at those boundaries
+  before the parity check; the robot text says so on its `Spacing:` line and the extraction report lists
+  each run (`numbers_split`). No digit is taken from the second extractor and the 90% minimum is unchanged.
+- **Text printed over text.** A page below the 90% minimum still agrees when all the two extractors differ
+  on is at most 40 letters and digits, exactly the same ones on both sides, with no number of two or more
+  digits among them (a page footer across a cover title). The report names the page
+  (`pages_with_the_same_characters`).
 - **What it refuses.** A web-page memo (not a PDF), pages without embedded text, a title
   too short to check, bytes the library already holds. Those need a reviewer's plan in the
   format at the top of this document.

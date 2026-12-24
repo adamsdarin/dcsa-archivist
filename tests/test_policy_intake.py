@@ -14,7 +14,7 @@ from dcsa_custodian.authority import classify_authority
 from dcsa_custodian.common import read_json, sha256_file, write_json
 from dcsa_custodian.events import CONSUMERS, event_consumers, relevant_to, same_event
 from dcsa_custodian.intake import stage_intake
-from dcsa_custodian.policy_intake import TAXONOMY, apply_supersession, build_policy_plan, identify
+from dcsa_custodian.policy_intake import TAXONOMY, apply_supersession, build_policy_plan, identify, same_characters, split_glued_numbers
 import test_custodian
 from _workspace import workspace_root
 from test_voi_intake import make_pdf
@@ -162,6 +162,58 @@ class PolicyIntakeTests(unittest.TestCase):
         # A title with three long words still takes the share test, unchanged.
         with self.assertRaisesRegex(ValueError, "only 1 of 3 words"):
             identify("generic", {"publisher_claim": "Marking Controlled Information"}, ["Controlled", "something else"])
+
+    def test_a_short_title_word_may_be_printed_in_its_long_form(self) -> None:
+        # performance.gov lists "FY26-Q4 QPR"; the report prints "Quarterly Progress Report" and "FY2026-Q4".
+        claim = {"publisher_claim": "FY26-Q4 QPR"}
+        pages = ["Trusted Workforce 2.0 FY2026 Quarter 4", "TW 2.0 Quarterly Progress Report | 2", "In FY2026-Q4, the PAC"]
+        evidence = identify("generic", claim, pages)["evidence"]
+        self.assertIn("'fy26' of the title is printed as 'FY2026'", evidence)
+        self.assertIn("'qpr' of the title is printed as 'Quarterly Progress Report'", evidence)
+        for wrong, missing in ((["FY2025-Q4", pages[1]], "fy26"), (["FY2026-Q3", pages[1]], "q4"),
+                               (["FY2026-Q4", "quickly put right"], "qpr"), (["FY2026-Q4", "Quarterly Report"], "qpr"),
+                               (["FY2026-Q4", "Quarterly Progress Update Report"], "qpr")):
+            with self.assertRaisesRegex(ValueError, f"do not print {missing} of the listing's short title"):
+                identify("generic", claim, wrong)
+
+    def test_numbers_run_together_are_split_only_where_the_other_extractor_prints_the_same_digits(self) -> None:
+        self.assertEqual(split_glued_numbers("Days 1211903740", "Days 40 37 90 11 2 1 8"),
+                         ("Days 1 2 11 90 37 40", [{"printed": "1211903740", "split": "1 2 11 90 37 40"}]))
+        self.assertEqual(split_glued_numbers("Days 4037901121", "Days 40 37 90 11 2 1 x")[0], "Days 40 37 90 11 2 1")
+        for page, other in (("Days 1211903741", "Days 40 37 90 11 2 1"),      # a digit differs
+                            ("Days 1211903740", "Days 40 37 x 90 11 2 1"),    # not side by side
+                            ("Call 18005551234", "Call 18005551234 1800 555 1234"),  # printed whole there too
+                            ("Days 121190", "Days 90 11 2 1"),                # too short a run to judge
+                            ("Days 12345678 ", "12 34 56 78 a 1 234 56 78")):  # two ways to split it
+            self.assertEqual(split_glued_numbers(page, other), (page, []))
+
+    def test_text_printed_over_text_agrees_only_when_the_characters_are_the_same(self) -> None:
+        cover, mixed = "Page 1 of 2 Quarter 4 PERFORMANCE COUNCIL", "Quarter 4 PERFPOagRe 1MofA2NCE COUNCIL"
+        self.assertTrue(same_characters(cover, mixed))
+        self.assertFalse(same_characters(cover, mixed.replace("NCE", "NCEX")), "a character more")
+        self.assertFalse(same_characters(cover, cover), "nothing to excuse")
+        self.assertFalse(same_characters("Total 12 34", "Total 13 24"), "a number put together wrongly")
+        self.assertFalse(same_characters("a" * 41, "a" * 20 + " " + "a" * 21), "too much text to excuse")
+        pages = [["Quarterly Progress Report", "Page 1 of 2", "PERFORMANCE COUNCIL"]]
+        package = self.package(pages, "tw2-performance", "https://www.performance.gov/assets/files/c.pdf", None, "c.pdf",
+                               publisher_claim="Quarterly Progress Report")
+        build_policy_plan(self.library, package, self.base / "c", lambda _: (["Quarterly Progress Report PERFPOagRe 1MofA2NCE COUNCIL"], "second"))
+        self.assertEqual(read_json(self.base / "c/extraction-report.json")["parity"]["pages_with_the_same_characters"], [1])
+        self.assertIn("printed over text", read_json(self.base / "c/plan.json")["items"][0]["review"]["parity"])
+        with self.assertRaisesRegex(ValueError, "extraction parity failed"):
+            build_policy_plan(self.library, package, self.base / "e", lambda _: (["Quarterly Progress Report PERFPOagRe 1MofA3NCE COUNCIL"], "second"))
+
+    def test_a_plan_records_the_spaces_it_put_back_and_still_fails_on_a_real_disagreement(self) -> None:
+        pages = [["Legacy Metrics Report", "Average days", "Days 1211903740"]]
+        package = self.package(pages, "tw2-performance", "https://www.performance.gov/assets/files/m.pdf", None, "m.pdf",
+                               publisher_claim="Legacy Metrics Report")
+        build_policy_plan(self.library, package, self.base / "m", lambda _: (["Legacy Metrics Report Average days Days 40 37 90 11 2 1"], "second"))
+        text = next((self.base / "m").glob("*.txt")).read_text(encoding="utf-8")
+        self.assertIn("Days 1 2 11 90 37 40", text)
+        self.assertIn("No digit was changed", text)
+        self.assertEqual(read_json(self.base / "m/extraction-report.json")["numbers_split"][0]["page"], 1)
+        with self.assertRaisesRegex(ValueError, "extraction parity failed"):
+            build_policy_plan(self.library, package, self.base / "n", lambda _: (["Legacy Metrics Report Average days Days 41 37 90 11 2 1"], "second"))
 
     def test_a_cmmc_document_is_filed_with_the_cmmc_rule_and_reaches_policy_watch(self) -> None:
         pages = [["Department of War", "Chief Information Officer", "CMMC Assessment Guide", "Level 2", "Version 2.13 | September 2024"],
