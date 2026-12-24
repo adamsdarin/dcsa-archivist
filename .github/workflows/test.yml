@@ -27,7 +27,7 @@ jobs:
         run: ruff check .
       # Eight tests build a candidate with the real embedding model, which fastembed
       # downloads from Hugging Face on first use; cache it so reruns stay offline.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/dcsa-fastembed
           key: fastembed-bge-small-en-v1.5-${{ runner.os }}
